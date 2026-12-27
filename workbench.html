@@ -62,12 +62,14 @@
 
   <h2>Size (mm)</h2>
   <div class="inp">
-    <label for="inW">Overall width</label><input id="inW" type="number" step="10" min="1200" max="3600" value="2400">
+    <label for="inC" title="Clear width inside the cupboard, between posts. 0 = no cupboard.">Cupboard width (inside)</label><input id="inC" type="number" step="10" min="0" max="1200" value="600">
+    <label for="inB" title="Clear width of the benchtop bay, between posts.">Benchtop width (inside)</label><input id="inB" type="number" step="10" min="1000" max="3400" value="1880">
     <label for="inD">Overall depth</label><input id="inD" type="number" step="10" min="450" max="900" value="650">
     <label for="inH">Post height</label><input id="inH" type="number" step="10" min="750" max="3000" value="2400">
-    <label for="inT">Benchtop height</label><input id="inT" type="number" step="10" min="750" max="1050" value="900">
+    <label for="inT">Benchtop height</label><input id="inT" type="number" step="10" min="750" max="1050" value="935">
   </div>
   <div id="summary" class="muted" style="margin-top:6px"></div>
+  <div class="btns" style="margin-top:6px"><button id="resetAll" title="Settings are saved in this browser. This clears them.">Reset to defaults</button></div>
 
   <h2>Exploded view</h2>
   <input id="explode" type="range" min="0" max="1" step="0.01" value="0">
@@ -1276,11 +1278,11 @@
   const PLY = 17;          // shelf = 1 layer of 17 mm ply
   const GAP = 50;          // minimum solid post between two housings
   const LOW_Y = 50;        // floor to underside of the low front/back rails
-  const UPPER_DROP = 70;   // solid post left above the upper front/back rails
+  const UPPER_DROP = 0;    // upper front/back rails finish flush with the post tops, ready to carry a roof
   const E = 10000;         // MGP10 stiffness, MPa
   const SAG_LIMIT = 5;     // mm
   const RAIL_SIZES = [70, 140];
-  const params = { W: 2400, D: 650, H: 2400, TOP_Y: 900 };
+  const params = { C: 600, B: 1880, D: 650, H: 2400, TOP_Y: 935 };
 
   // 50 kg leaning on the middle of one bench-height rail.
   const pointSag = (L, I) => 490 * L ** 3 / (48 * E * I);
@@ -1424,17 +1426,26 @@
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
   // ---- Bolts ----
-  const boltR = 6, boltLen = 120;   // 35 rail + 55 post + washer and nut, next stock length up
+  // Heads sit in a counterbore so the outside faces are flat for cladding panels.
+  const boltR = 6, boltLen = 100, CB_DIA = 32, CB_DEPTH = 10;
+  const recessMat = new THREE.MeshStandardMaterial({ color: 0x1d1f22, roughness: 0.9 });
   function bolt(axis, sign, x, y, z, railDir, group) {
     const g = new THREE.Group();
+    const info = `M12 × ${boltLen} cup head bolt. The head sits in a ${CB_DIA} mm counterbore, ${CB_DEPTH} mm deep, so it finishes below the surface. Nut and washer on the inside face of the post.`;
     const shank = new THREE.Mesh(new THREE.CylinderGeometry(boltR, boltR, boltLen, 16), mats.bolt);
-    shank.position.y = -boltLen / 2;
+    shank.position.y = -(CB_DEPTH + boltLen / 2);
     const head = new THREE.Mesh(new THREE.SphereGeometry(13, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mats.bolt);
+    head.position.y = -CB_DEPTH;
+    // Drawn on the surface: the dark counterbore with the head visible at its bottom.
+    const recess = new THREE.Mesh(new THREE.CylinderGeometry(CB_DIA / 2, CB_DIA / 2, 1, 24), recessMat);
+    recess.position.y = 0.6;
+    const headTop = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 1, 20), mats.bolt);
+    headTop.position.y = 0.9;
     const washer = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 3, 20), mats.bolt);
-    washer.position.y = -(boltLen - 17);
+    washer.position.y = -(P + 1.5);
     const nut = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 10, 6), mats.bolt);
-    nut.position.y = -(boltLen - 9);
-    [shank, head, washer, nut].forEach(m => { m.castShadow = true; m.userData.info = `M12 cup head bolt, ${boltLen} mm, with nut and washer`; pickables.push(m); g.add(m); });
+    nut.position.y = -(P + 8);
+    [shank, head, recess, headTop, washer, nut].forEach(m => { m.castShadow = m !== recess; m.userData.info = info; pickables.push(m); g.add(m); });
     if (axis === 'z') g.rotation.x = sign * Math.PI / 2;
     else g.rotation.z = -sign * Math.PI / 2;
     g.position.set(x, y, z);
@@ -1446,10 +1457,16 @@
 
   // Flat panel of W × D with a P×P notch at each corner for the posts.
   function notchedSlab(X0, Z0, yTop, thick, mat, info, dir, group) {
-    const n = X0 - P, nz = Z0 - P, s = new THREE.Shape();
-    s.moveTo(-n, -Z0); s.lineTo(n, -Z0); s.lineTo(n, -nz); s.lineTo(X0, -nz);
-    s.lineTo(X0, nz); s.lineTo(n, nz); s.lineTo(n, Z0); s.lineTo(-n, Z0);
-    s.lineTo(-n, nz); s.lineTo(-X0, nz); s.lineTo(-X0, -nz); s.lineTo(-n, -nz); s.closePath();
+    return slab(-X0, X0, true, true, Z0, yTop, thick, mat, info, dir, group);
+  }
+  // Slab from x1 to x2, full depth, with a P × P notch at each corner of the ends flagged n1 / n2.
+  function slab(x1, x2, n1, n2, Z0, yTop, thick, mat, info, dir, group) {
+    const a = n1 ? x1 + P : x1, b = n2 ? x2 - P : x2, nz = Z0 - P;
+    const pts = [[a, -Z0], [b, -Z0], [b, -nz], [x2, -nz], [x2, nz], [b, nz], [b, Z0], [a, Z0], [a, nz], [x1, nz], [x1, -nz], [a, -nz]]
+      .filter((p, i, arr) => { const q = arr[(i + arr.length - 1) % arr.length]; return p[0] !== q[0] || p[1] !== q[1]; });
+    const s = new THREE.Shape();
+    pts.forEach(([x, z], i) => i ? s.lineTo(x, z) : s.moveTo(x, z));
+    s.closePath();
     const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false });
     g.rotateX(Math.PI / 2);   // shape XY -> XZ, extruded downwards
     g.translate(0, yTop, 0);
@@ -1533,7 +1550,7 @@
     f14: { title: 'STRUCTAply 2400 × 1200 × 17 mm F14 formwork plywood', price: 85.00, url: BUN + 'structaply-2400-x-1200-x-17mm-f14-plywood-formwork_p0390072' }
   };
   const HW = {
-    bolts:   { title: 'ZENITH M12 × 120 mm hot-dip galvanised cup head bolts & nuts – 12 pack', price: 22.45, per: 12, url: BUN + 'zenith-m12-x-120mm-hot-dip-galvanised-cup-head-bolts-and-nuts-12-pack_p2260520' },
+    bolts:   { title: 'ZENITH M12 × 100 mm hot-dip galvanised cup head bolts & nuts – 12 pack', price: 19.75, per: 12, url: BUN + 'zenith-m12-x-100mm-hot-dip-galvanised-cup-head-bolts-and-nuts-12-pack_p2260519' },
     washers: { title: 'ZENITH M12 hot-dip galvanised flat washers – each', price: 0.33, per: 1, url: BUN + 'zenith-m12-hot-dip-galvanised-flat-round-washers-each_p2442088' },
     s100:    { title: 'Titan 14G × 100 mm CL3 galvanised batten screws – 100 pack', price: 22.95, per: 100, url: BUN + 'titan-14g-x-100mm-cl3-gal-bugle-batten-screw-100-pack_p0579091' },
     s75:     { title: 'Titan 14G × 75 mm CL3 galvanised batten screws – 100 pack', price: 19.95, per: 100, url: BUN + 'titan-14g-x-75mm-cl3-gal-bugle-batten-screw-100-pack_p0579092' },
@@ -1586,68 +1603,59 @@
 
   // Rip plywood strips (2400 long) from 1200-wide sheets. Benchtop layers must be one piece;
   // the shelf may be made from narrower strips that add up to its depth.
-  function planSheets(W, D, sheetParts, extraStrips = []) {
-    const plan = planSheetsMain(W, D, sheetParts);
+  function planSheets(sheetParts, extraStrips = []) {
+    const plan = planSheetsMain(sheetParts);
     // Narrow strips (pan hangers) go into leftover width, or onto a new sheet if none is wide enough.
     for (const st of extraStrips) for (let i = 0; i < st.count; i++) {
       let s = plan.sheets.find(s => s.left >= st.w);
-      if (!s) { s = { left: 1200, rips: [] }; plan.sheets.push(s); }
+      if (!s) { s = { left: 1200, strips: [] }; plan.sheets.push(s); }
       (s.extra = s.extra || []).push(st.label);
       s.left -= st.w + KERF;
     }
     return plan;
   }
-  function planSheetsMain(W, D, sheetParts) {
+  // Each sheet is ripped lengthways into strips, and each strip is cross-cut into lengths.
+  // Parts longer than a sheet are made from full 2400 lengths plus a shorter piece.
+  // Whole parts are placed first; the shelves may be made from two narrower strips to use up leftovers.
+  function planSheetsMain(sheetParts) {
     const SL = 2400, SW = 1200, MIN = 60;
-    if (W > SL) {
-      // Longer than a sheet: each layer is one or more full 2400 pieces plus a shorter piece.
-      // Pack those lengths into 2400-long strips, then pack the strips across sheets.
-      const lens = [];
-      const nFull = Math.floor(W / SL), r = W - nFull * SL;
-      for (const p of sheetParts) for (let i = 0; i < p.qty; i++) {
-        for (let j = 0; j < nFull; j++) lens.push({ k: p.k, len: SL });
-        if (r) lens.push({ k: p.k, len: r });
-      }
-      lens.sort((a, b) => b.len - a.len);
-      const strips = [];
-      for (const p of lens) {
-        let s = strips.find(s => s.used + (s.cuts.length ? KERF : 0) + p.len <= SL);
-        if (!s) { s = { used: 0, cuts: [] }; strips.push(s); }
-        s.used += (s.cuts.length ? KERF : 0) + p.len;
-        s.cuts.push(`${p.k} ${p.len}`);
-      }
-      const perSheet = Math.floor((SW + KERF) / (D + KERF));
-      const sheets = [];
-      for (let i = 0; i < strips.length; i += perSheet) {
-        const group = strips.slice(i, i + perSheet);
-        sheets.push({
-          rips: group.map(s => `[${s.cuts.join(' + ')}]`),
-          left: SW - group.length * (D + KERF),
-          ripWidth: D
-        });
-      }
-      return { sheets, segs: 1, segLen: W, long: true };
+    const pieces = [];
+    let joined = false;
+    for (const p of sheetParts) for (let i = 0; i < p.qty; i++) {
+      let len = p.len;
+      if (len > SL) joined = true;
+      while (len > SL) { pieces.push({ k: p.k, len: SL, w: p.w, split: !!p.splittable }); len -= SL; }
+      if (len > 0) pieces.push({ k: p.k, len, w: p.w, split: !!p.splittable });
     }
-    const segs = 1, segLen = W;
     const sheets = [];
-    const place = (w, label) => {
-      let s = sheets.find(s => s.left >= w);
-      if (!s) { s = { left: SW, rips: [] }; sheets.push(s); }
-      s.rips.push(`${label} ${w}`);
-      s.left -= w + KERF;
-    };
-    for (let seg = 0; seg < segs; seg++) {
-      sheetParts.filter(p => !p.splittable).forEach(p => { for (let i = 0; i < p.qty; i++) place(p.w, p.k); });
-      sheetParts.filter(p => p.splittable).forEach(p => {
-        let need = p.w;
-        while (need > 0) {
-          const s = sheets.filter(s => s.left >= MIN).sort((a, b) => b.left - a.left)[0];
-          if (!s || s.left >= need) { place(need, p.k); need = 0; }
-          else { const w = s.left; s.rips.push(`${p.k} ${w}`); s.left = -KERF; need -= w; }
-        }
-      });
+    const strips = () => sheets.flatMap(s => s.strips);
+    const room = (st, len) => SL - st.used - (st.cuts.length ? KERF : 0) >= len;
+    const add = (st, pc, w) => { st.used += (st.cuts.length ? KERF : 0) + pc.len; st.cuts.push(`${pc.k} ${pc.len}` + (w < st.w ? ` (rip to ${w} wide)` : '')); };
+    const newStrip = (s, w) => { const st = { w, used: 0, cuts: [] }; s.strips.push(st); s.left -= w + KERF; return st; };
+    const sheetFor = w => sheets.find(s => s.left >= w) || (sheets.push({ left: SW, strips: [] }), sheets[sheets.length - 1]);
+    const order = (a, b) => b.w - a.w || b.len - a.len;
+    for (const pc of pieces.filter(p => !p.split).sort(order)) {
+      add(strips().find(st => st.w === pc.w && room(st, pc.len)) || newStrip(sheetFor(pc.w), pc.w), pc, pc.w);
     }
-    return { sheets, segs, segLen };
+    for (const pc of pieces.filter(p => p.split).sort(order)) {
+      // If the leftovers can't cover the full width, a new sheet is needed anyway, so cut the part whole from it.
+      const spare = sheets.reduce((a, s) => a + (s.left >= MIN ? s.left : 0), 0) + strips().filter(st => room(st, pc.len)).reduce((a, st) => a + st.w, 0);
+      if (spare < pc.w && !strips().some(st => st.w >= pc.w && room(st, pc.len))) { add(newStrip(sheetFor(pc.w), pc.w), pc, pc.w); continue; }
+      let need = pc.w;
+      while (need > 0) {
+        const fit = strips().filter(st => st.w >= need && room(st, pc.len)).sort((a, b) => a.w - b.w)[0];
+        if (fit) { add(fit, pc, need); break; }
+        const whole = sheets.find(s => s.left >= need);
+        if (whole) { add(newStrip(whole, need), pc, need); break; }
+        // Not enough width anywhere: use the widest leftover and carry on with the rest.
+        const part = strips().filter(st => room(st, pc.len)).sort((a, b) => b.w - a.w)[0];
+        const big = sheets.filter(s => s.left >= MIN).sort((a, b) => b.left - a.left)[0];
+        if (part && (!big || part.w >= big.left)) { add(part, pc, part.w); need -= part.w; continue; }
+        if (big) { const w = big.left; add(newStrip(big, w), pc, w); need -= w; continue; }
+        add(newStrip(sheetFor(need), need), pc, need); break;
+      }
+    }
+    return { sheets, joined };
   }
 
   function buyPlan(m, postKey, plyKey, topKey) {
@@ -1661,21 +1669,20 @@
     }
     const timber = Object.entries(bySec).map(([sec, pieces]) => groupBoards(packBoards(pieces, STOCK[sec]), STOCK[sec])).flat();
     const sheetParts = topKey === 'ply' ? [m.topPart, ...m.sheetParts] : m.sheetParts;
-    const sheet = planSheets(m.W, m.D, sheetParts, m.hangerPart
-      ? [{ w: m.hangerPart.w, count: m.hangerPart.strips, label: `${m.hangerPart.k} ${m.hangerPart.w} (cut into ${m.hangerPart.perStrip} × ${m.hangerPart.len})` }] : []);
+    const sheet = planSheets(m.hangerPart ? [...sheetParts, m.hangerPart] : sheetParts);
     const ply = PLYS[plyKey];
     let panel = null;
     if (topKey !== 'ply') {
-      const qty = Math.ceil(m.W / top.maxW);
+      const qty = Math.ceil(m.Wb / top.maxW);
       const warn = [];
       if (m.D > top.maxD) warn.push(`This top is only ${top.maxD} deep, but the bench is ${m.D}. Set the depth to ${top.maxD} or less, or choose another top.`);
       if (qty > 1) warn.push(`The bench is longer than one ${top.maxW} panel, so the top needs ${qty} panels joined end to end over a bearer.`);
       panel = { ...top, qty, warn, offcut: Math.max(0, top.maxD - m.D) };
     }
     const bearerScrews = 4 * (m.nTopBearers + m.nBearers);
-    const topScrews = 2 * (2 * Math.ceil(m.W / 250) + 3 * m.nBearers);
+    const topScrews = 2 * (2 * Math.ceil(m.Wb / 250) + 3 * m.nBearers);
     const hw = [
-      { ...HW.bolts, qty: Math.ceil(m.boltCount / 12), note: `${m.boltCount} needed` },
+      { ...HW.bolts, qty: Math.ceil(m.boltCount / 12), note: `${m.boltCount} needed. Heads sit in ${CB_DIA} mm counterbores, ${CB_DEPTH} mm deep, so the outside faces stay flat for panels. You also need a ${CB_DIA} mm spade or Forstner bit and a 12 mm bit at least 100 mm long.` },
       { ...HW.washers, qty: m.boltCount, note: 'one under each nut' },
       { ...HW.s100, qty: Math.ceil(bearerScrews / 100), note: `~${bearerScrews}: 2 through the rail into each bearer end` },
       { ...HW.s75, qty: Math.ceil(topScrews / 100), note: `~${topScrews}: benchtop and shelf into rails and bearers` + (panel ? '. Drill oversized holes in the timber top so it can move.' : '') }
@@ -1712,17 +1719,16 @@
     const sh = plan.sheet;
     sh.sheets.forEach((s, i) => {
       rows.push(`<tr><td>${n++}</td><td><a href="${plan.ply.url}" target="_blank" rel="noopener">${plan.ply.title}</a></td>` +
-        `<td class="n">1</td><td>` + (s.rips.length ? (sh.long
-          ? `Rip ${s.rips.length} strip${s.rips.length > 1 ? 's' : ''} ${s.ripWidth} wide, then cut lengths: ${s.rips.join(' ')}. Stagger the joins in the two benchtop layers.`
-          : `Rip lengthways: ${s.rips.join(' · ')}`) : '') +
-          (s.extra ? `${s.rips.length ? '. Also rip' : 'Rip'}: ${s.extra.join(' · ')}` : '') + `</td>` +
+        `<td class="n">1</td><td>` + (s.strips.length ? `Rip lengthways into strips: ` + s.strips.map(st => `<b>${st.w}</b> wide → ${st.cuts.join(' + ')}`).join(' · ') : '') +
+          (s.extra ? `${s.strips.length ? '. Also rip' : 'Rip'}: ${s.extra.join(' · ')}` : '') +
+          (sh.joined && i === 0 ? '. Parts longer than 2400 are joined end to end over a bearer; stagger the joins in the two benchtop layers.' : '') + `</td>` +
         `<td class="n">${Math.max(0, s.left)} wide</td><td class="n">${money(plan.ply.price)}</td></tr>`);
     });
     if (plan.panel) {
       const p = plan.panel;
       rows.push(`<tr><td>${n++}</td><td><a href="${p.url}" target="_blank" rel="noopener">${p.title}</a></td><td class="n">${p.qty}</td>` +
-        `<td>${m.topPart.k} benchtop: rip to ${Math.min(m.D, p.maxD)} wide` + (m.W < p.maxW ? `, cut to ${m.W} long` : '') + `. Notch the 4 corners ${m.P} × ${m.P} for the posts yourself.</td>` +
-        `<td class="n">${p.offcut ? p.offcut + ' wide' : ''}${m.W < p.maxW ? (p.offcut ? ', ' : '') + (p.maxW - m.W - KERF) + ' long' : ''}</td><td class="n">${money(p.qty * p.price)}</td></tr>`);
+        `<td>${m.topPart.k} benchtop: rip to ${Math.min(m.D, p.maxD)} wide` + (m.Wb < p.maxW ? `, cut to ${m.Wb} long` : '') + `. Notch the 4 corners ${m.P} × ${m.P} for the posts yourself.</td>` +
+        `<td class="n">${p.offcut ? p.offcut + ' wide' : ''}${m.Wb < p.maxW ? (p.offcut ? ', ' : '') + (p.maxW - m.Wb - KERF) + ' long' : ''}</td><td class="n">${money(p.qty * p.price)}</td></tr>`);
       p.warn.forEach(w => rows.push(`<tr class="warnrow"><td></td><td colspan="5">${w}</td></tr>`));
     }
     for (const h of plan.hw) rows.push(`<tr><td>${n++}</td><td><a href="${h.url}" target="_blank" rel="noopener">${h.title}</a></td><td class="n">${h.qty}</td><td class="muted">${h.note}</td><td></td><td class="n">${money(h.qty * h.price)}</td></tr>`);
@@ -1758,7 +1764,7 @@
 
     const keyParts = topKey === 'ply' ? [m.topPart, ...m.sheetParts] : m.sheetParts;
     const keyRows = m.cutParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>${p.label || p.sec.replace('x', '×')}</td><td class="n">${p.qty}</td><td class="n">${p.len}</td></tr>`).join('') +
-      (topKey === 'ply' ? '' : `<tr><td><b>${m.topPart.k}</b></td><td>Benchtop, ${TOPS[topKey].label}</td><td>${TOPS[topKey].thick} mm</td><td class="n">1</td><td class="n">${m.W} × ${m.D}</td></tr>`) +
+      (topKey === 'ply' ? '' : `<tr><td><b>${m.topPart.k}</b></td><td>Benchtop, ${TOPS[topKey].label}</td><td>${TOPS[topKey].thick} mm</td><td class="n">1</td><td class="n">${m.Wb} × ${m.D}</td></tr>`) +
       keyParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>ply</td><td class="n">${p.qty}</td><td class="n">${p.len} × ${p.w}</td></tr>`).join('') +
       (m.hangerPart ? `<tr><td><b>${m.hangerPart.k}</b></td><td>${m.hangerPart.name} (screw each to the benchtop bearer beside it)</td><td>ply</td><td class="n">${m.hangerPart.qty}</td><td class="n">${m.hangerPart.len} × ${m.hangerPart.w}</td></tr>` : '');
     const notes = [];
@@ -1767,7 +1773,7 @@
     if (topKey !== 'ply') notes.push(`${TOPS[topKey].label}: this is made for indoor kitchens. Before fitting it, seal every face, including the underside, edges and end grain, so it takes up moisture evenly. Solid timber grows and shrinks across its width, so screw it down through oversized holes, or with tabletop fasteners, rather than gluing it. Ask the store whether they can rip it to width; cut the corner notches yourself with a handsaw or jigsaw.`);
 
     document.getElementById('buyBody').innerHTML =
-      `<p class="muted">Workbench ${m.W} W × ${m.D} D × ${m.H} H, benchtop at ${m.TOP_Y}. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}, ${TOPS[topKey].thick} mm. Lengths in mm. Each cut allows ${KERF} mm for the saw blade, including the cut that separates the last piece from the offcut. An offcut of 0 means the piece uses the whole board as bought, so check the board is at least that long with square, undamaged ends. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
+      `<p class="muted">Workbench ${m.W} W overall (${m.hasCup ? `cupboard ${m.C} + ` : ''}benchtop ${m.B} inside) × ${m.D} D × ${m.H} H, benchtop at ${m.TOP_Y}. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}, ${TOPS[topKey].thick} mm. Lengths in mm. Each cut allows ${KERF} mm for the saw blade, including the cut that separates the last piece from the offcut. An offcut of 0 means the piece uses the whole board as bought, so check the board is at least that long with square, undamaged ends. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
       `<table class="buy"><thead><tr><th>#</th><th>Buy at Bunnings</th><th class="n">Qty</th><th>Cut each into (part, length)</th><th class="n">Offcut</th><th class="n">≈ Cost</th></tr></thead><tbody>${rows.join('')}</tbody>` +
       `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}` + (plan.panel ? `, benchtop ${money(plan.topTotal)}` : '') + `, hardware ${money(plan.hwTotal)}` + (plan.store.length ? `, storage ${money(plan.storeTotal)} excluding pans` : '') + `)</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
       notes.map(t => `<p class="muted">${t}</p>`).join('') +
@@ -1836,85 +1842,114 @@
     scene.add(person);
   }
 
-  // ---- Joinery cut spec: the two notched faces of a post, drawn side by side, plus tables ----
+  // ---- Joinery cut spec: posts grouped by identical notches; each type shows its two notched faces side by side ----
   function renderSpec(m) {
-    const { H, L, S, P, W, D } = m;
-    const lvl = { low: 'Shelf', bench: 'Bench', upper: 'Upper' };
-    const rows = [];
-    for (const k in L) rows.push({ face: 'L', rail: `${lvl[k]} front/back rail`, ...L[k] });
-    for (const k in S) rows.push({ face: 'S', rail: `${lvl[k]} side rail`, ...S[k] });
-    rows.sort((a, b) => a.y - b.y);
-    rows.forEach((r, i) => { r.n = i + 1; r.bolts = boltYs(r); });
+    const { H, P, D } = m;
+    const lvl = { low: 'Shelf', bench: 'Bench-height', upper: 'Upper' };
     const f = Math.round;
+    const types = [];
+    for (const p of m.posts) {
+      const sig = p.hs.map(h => `${h.face}${h.y}:${h.h}`).sort().join(',');
+      let t = types.find(t => t.sig === sig);
+      if (!t) types.push(t = { sig, posts: [], hs: p.hs });
+      t.posts.push(p);
+    }
 
-    // Heights are to scale; the post width is exaggerated so the notches are readable.
-    const s = 1000 / H, top = 50, fw = 60, lab = 215, gap = 90;
-    const xL = lab, xS = lab + fw + gap, vw = xS + fw + lab, vh = top + H * s + 40;
-    const Y = y => top + (H - y) * s;
-    let g = '';
-    for (const [x, face] of [[xL, 'L'], [xS, 'S']]) {
-      const left = face === 'L', edgeX = left ? x : x + fw, farX = left ? x - lab + 6 : x + fw + lab - 6, tx = left ? x - 6 : x + fw + 6, anchor = left ? 'end' : 'start';
-      g += `<rect x="${x}" y="${Y(H)}" width="${fw}" height="${H * s}" fill="rgba(210,170,110,.28)" stroke="currentColor"/>`;
-      g += `<text x="${x + fw / 2}" y="${top - 26}" text-anchor="middle" font-weight="600" font-size="13" fill="currentColor">Face ${face}</text>`;
-      g += `<text x="${x + fw / 2}" y="${top - 12}" text-anchor="middle" font-size="11" fill="currentColor">${left ? 'front/back rails' : 'side rails'}</text>`;
-      for (const r of rows.filter(r => r.face === face)) {
-        const y0 = Y(r.y), y1 = Y(r.y + r.h);
-        g += `<rect x="${x}" y="${y1}" width="${fw}" height="${y0 - y1}" fill="rgba(240,136,62,.55)" stroke="#f0883e"/>`;
-        g += `<text x="${x + 11}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${r.n}</text>`;
-        for (const b of r.bolts) g += `<circle cx="${x + fw / 2 + 6}" cy="${Y(b)}" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
-        for (const [yy, mm, dy] of [[y1, r.y + r.h, -3], [y0, r.y, 11]]) {
-          g += `<line x1="${edgeX}" y1="${yy}" x2="${farX}" y2="${yy}" stroke="currentColor" stroke-width=".6" stroke-dasharray="3 2"/>`;
-          g += `<text x="${tx}" y="${yy + dy}" text-anchor="${anchor}" font-size="11" fill="currentColor"><tspan font-weight="700">${f(mm)}</tspan> from bottom · ${f(H - mm)} from top</text>`;
+    function section(t, ti) {
+      const rows = t.hs.map(h => ({ ...h, rail: `${lvl[h.k]} ${h.face === 'S' ? 'side' : 'front/back'} rail` })).sort((a, b) => a.y - b.y);
+      rows.forEach((r, i) => { r.n = i + 1; r.bolts = boltYs(r); });
+
+      // Heights are to scale; the post width is exaggerated so the notches are readable.
+      const s = 1000 / H, top = 50, fw = 60, lab = 215, gap = 90;
+      const xL = lab, xS = lab + fw + gap, vw = xS + fw + lab, vh = top + H * s + 40;
+      const Y = y => top + (H - y) * s;
+      let g = '';
+      for (const [x, face] of [[xL, 'L'], [xS, 'S']]) {
+        const left = face === 'L', edgeX = left ? x : x + fw, farX = left ? x - lab + 6 : x + fw + lab - 6, tx = left ? x - 6 : x + fw + 6, anchor = left ? 'end' : 'start';
+        g += `<rect x="${x}" y="${Y(H)}" width="${fw}" height="${H * s}" fill="rgba(210,170,110,.28)" stroke="currentColor"/>`;
+        g += `<text x="${x + fw / 2}" y="${top - 26}" text-anchor="middle" font-weight="600" font-size="13" fill="currentColor">Face ${face}</text>`;
+        g += `<text x="${x + fw / 2}" y="${top - 12}" text-anchor="middle" font-size="11" fill="currentColor">${left ? 'front/back rails' : 'side rails'}</text>`;
+        for (const r of rows.filter(r => r.face === face)) {
+          const y0 = Y(r.y), y1 = Y(r.y + r.h);
+          g += `<rect x="${x}" y="${y1}" width="${fw}" height="${y0 - y1}" fill="rgba(240,136,62,.55)" stroke="#f0883e"/>`;
+          g += `<text x="${x + 11}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${r.n}</text>`;
+          for (const b of r.bolts) g += `<circle cx="${x + fw / 2 + 6}" cy="${Y(b)}" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+          for (const [yy, mm, dy] of [[y1, r.y + r.h, -3], [y0, r.y, 11]]) {
+            g += `<line x1="${edgeX}" y1="${yy}" x2="${farX}" y2="${yy}" stroke="currentColor" stroke-width=".6" stroke-dasharray="3 2"/>`;
+            g += `<text x="${tx}" y="${yy + dy}" text-anchor="${anchor}" font-size="11" fill="currentColor"><tspan font-weight="700">${f(mm)}</tspan> from bottom · ${f(H - mm)} from top</text>`;
+          }
         }
       }
-    }
-    const mx = xL + fw + gap / 2;
-    g += `<line x1="${mx}" y1="${Y(H)}" x2="${mx}" y2="${Y(0)}" stroke="currentColor" stroke-width=".8" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
-    g += `<text transform="translate(${mx - 5} ${Y(H / 2)}) rotate(-90)" text-anchor="middle" font-size="12" fill="currentColor">post length ${H}</text>`;
-    g += `<text x="${(xL + xS + fw) / 2}" y="${Y(0) + 26}" text-anchor="middle" font-size="11" fill="currentColor">BOTTOM (floor end) – measure from here</text>`;
-    const elev = `<svg viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" style="max-width:100%;height:auto">
-      <defs><marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${g}</svg>`;
+      const mx = xL + fw + gap / 2;
+      g += `<line x1="${mx}" y1="${Y(H)}" x2="${mx}" y2="${Y(0)}" stroke="currentColor" stroke-width=".8" marker-start="url(#arr${ti})" marker-end="url(#arr${ti})"/>`;
+      g += `<text transform="translate(${mx - 5} ${Y(H / 2)}) rotate(-90)" text-anchor="middle" font-size="12" fill="currentColor">post length ${H}</text>`;
+      g += `<text x="${(xL + xS + fw) / 2}" y="${Y(0) + 26}" text-anchor="middle" font-size="11" fill="currentColor">BOTTOM (floor end) – measure from here</text>`;
+      const elev = `<svg viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" style="max-width:100%;height:auto">
+        <defs><marker id="arr${ti}" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${g}</svg>`;
 
-    // Plan view of the post at a face L notch.
+      const tRows = rows.map(r => `<tr><td><b>${r.n}</b></td><td>${r.face}</td><td>${r.rail}</td><td class="n">${r.h}</td><td class="n">35</td><td class="n">${P}</td>
+        <td class="n">${f(r.y)}</td><td class="n">${f(r.y + r.h)}</td><td class="n">${f(H - r.y - r.h)}</td><td class="n">${f(H - r.y)}</td><td class="n">${r.bolts.map(f).join(', ')}</td></tr>`).join('');
+      const who = t.posts.map(p => `<b>${p.name}</b> (face S on your ${p.col.sFace === -p.sz ? 'left' : 'right'})`).join(', ');
+      return `<h3>Post type ${ti + 1} – ${t.posts.length} post${t.posts.length > 1 ? 's' : ''}, ${rows.length} notches</h3>
+        <div class="muted">Make this type for: ${who}.</div>
+        <table class="buy"><thead><tr><th>#</th><th>Face</th><th>For</th><th class="n">Notch height</th><th class="n">Depth</th><th class="n">Across</th>
+          <th class="n">Bottom edge<br>from bottom</th><th class="n">Top edge<br>from bottom</th><th class="n">Top edge<br>from top</th><th class="n">Bottom edge<br>from top</th><th class="n">Bolt hole centre<br>from bottom</th></tr></thead>
+          <tbody>${tRows}</tbody></table>
+        <div class="specdraw" style="margin-top:8px">${elev}</div>`;
+    }
+
+    // Plan view of a post at a face L notch.
     const k = 2, o = 40, pp = P * k, nd = 35 * k;
     const plan = `<svg viewBox="0 0 ${pp + 2 * o + 60} ${pp + 2 * o + 20}" width="${pp + 2 * o + 60}" height="${pp + 2 * o + 20}">
       <rect x="${o}" y="${o}" width="${pp}" height="${pp - nd}" fill="rgba(210,170,110,.35)" stroke="currentColor"/>
       <rect x="${o}" y="${o + pp - nd}" width="${pp}" height="${nd}" fill="rgba(240,136,62,.45)" stroke="#f0883e" stroke-dasharray="4 3"/>
       <text x="${o + pp / 2}" y="${o + pp - nd / 2 + 4}" text-anchor="middle" font-size="11" fill="currentColor">notch: rail sits here</text>
       <text x="${o + pp / 2}" y="${o + (pp - nd) / 2 + 4}" text-anchor="middle" font-size="11" fill="currentColor">${P - 35} mm post left</text>
-      <text x="${o + pp / 2}" y="${o - 10}" text-anchor="middle" font-size="11" fill="currentColor">${P} (back of post)</text>
+      <text x="${o + pp / 2}" y="${o - 10}" text-anchor="middle" font-size="11" fill="currentColor">${P} (inside of post)</text>
       <text x="${o + pp / 2}" y="${o + pp + 18}" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor">Face L (outside)</text>
       <text x="${o + pp + 6}" y="${o + pp - nd / 2 + 4}" font-size="11" fill="currentColor">35 deep</text>
-      <text transform="translate(${o - 8} ${o + pp / 2}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor">Face S (outside)</text>
+      <text transform="translate(${o - 8} ${o + pp / 2}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor">Face S</text>
     </svg>`;
 
-    const tRows = rows.map(r => `<tr><td><b>${r.n}</b></td><td>${r.face}</td><td>${r.rail}</td><td class="n">${r.h}</td><td class="n">35</td><td class="n">${P}</td>
-      <td class="n">${f(r.y)}</td><td class="n">${f(r.y + r.h)}</td><td class="n">${f(H - r.y - r.h)}</td><td class="n">${f(H - r.y)}</td><td class="n">${r.bolts.map(f).join(', ')}</td></tr>`).join('');
-    const deep = rows.filter(r => r.h > 70).length;
+    // Rails: bolt-hole positions measured from the left-hand end of each rail.
+    const seen = new Set(), railRows = [];
+    for (const r of m.longRails) {
+      const key = `${r.k}|${r.len}|${r.h}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const part = m.cutParts.find(p => p.k && p.len === r.len && p.sec === `${r.h}x35` && p.lvl === r.k);
+      railRows.push(`<tr><td><b>${part ? part.k : ''}</b></td><td>${part ? part.name : lvl[r.k] + ' rail'}</td><td class="n">${r.h}×35</td><td class="n">${r.len}</td>
+        <td class="n">${r.cols.map(c => f(c.x1 + P / 2 - r.x1)).join(', ')}</td><td>${r.h >= 140 ? '2 holes, 40 in from top and bottom edges' : '1 hole, centred'}</td></tr>`);
+    }
+    railRows.push(`<tr><td><b>E</b></td><td>Side rails</td><td class="n">70×35</td><td class="n">${D}</td><td class="n">${P / 2}, ${D - P / 2}</td><td>1 hole, centred</td></tr>`);
 
+    const nP = m.posts.length;
     document.getElementById('specBody').innerHTML = `
-      <div class="muted">All four posts are cut to <b>${H} mm</b> and have the same ${rows.length} notches (housings). Each notch runs across the full ${P} mm width of the face and is 35 mm deep, so the rail sits flush with the outside of the post. Notches are only on the two <b>outside</b> faces: face L takes the front or back rails, and face S takes the side rails. Heights update when you change the sizes on the left.</div>
-      <h3>Notch positions (same on every post)</h3>
-      <table class="buy"><thead><tr><th>#</th><th>Face</th><th>For</th><th class="n">Notch height</th><th class="n">Depth</th><th class="n">Across</th>
-        <th class="n">Bottom edge<br>from bottom</th><th class="n">Top edge<br>from bottom</th><th class="n">Top edge<br>from top</th><th class="n">Bottom edge<br>from top</th><th class="n">Bolt hole centre<br>from bottom</th></tr></thead>
-        <tbody>${tRows}</tbody></table>
-      <div class="specdraw" style="margin-top:10px">${elev}<div><h3 style="margin-top:0">Plan view at a face L notch (front-left post)</h3>${plan}
-        <div class="muted" style="max-width:280px">Bolt holes (circles on the drawing) are centred across the face. Drill 12 mm straight through the rail and the post together, after the rail is fitted, so the holes line up.</div></div></div>
-      <h3>Which way round</h3>
-      <div class="muted">Face S is next to face L. Stand the post up and look down on it with face L towards you. Face S is on your <b>left</b> for the front-left and back-right posts, and on your <b>right</b> for the front-right and back-left posts. So mark two posts each way.</div>
+      <div class="muted">All ${nP} posts are cut to <b>${H} mm</b>. Each notch (housing) runs across the full ${P} mm width of the face and is 35 mm deep, so the rail sits flush with the post. <b>Face L</b> is the outside front or back face and takes the front/back rails. <b>Face S</b> takes the side rails: it is the outside end face on the end posts` + (m.hasCup ? `, and the face towards the cupboard on the middle posts` : '') + `. Posts with the same notches are grouped into types below. Heights update when you change the sizes on the left.</div>` +
+      (m.hasCup ? `<div class="muted" style="margin-top:4px">The cupboard front is open above the shelf, so the front-left post has only the shelf and upper front rail notches on face L.</div>` : '') +
+      types.map(section).join('') +
+      `<h3>Plan view at a face L notch</h3><div class="specdraw">${plan}<div class="muted" style="max-width:360px">Bolt holes (circles on the drawings) are centred across the face. Drill them after the rail is fitted, in this order:<br>
+        1. On the outside face of the rail, drill a ${CB_DIA} mm counterbore ${CB_DEPTH} mm deep with a spade or Forstner bit. Put a depth mark on the bit with tape.<br>
+        2. Drill 12 mm from the centre of the counterbore, straight through the rail and the post together, so the holes line up.<br>
+        3. Tap the cup head bolt in until its head sits at the bottom of the counterbore, about 3 mm below the surface. Fit the washer and nut on the inside face of the post.<br>
+        Panels can then be screwed flat over the outside of the frame.<br><br>
+        <b>Which way round:</b> stand the post up and look at face L from outside. Face S is on your left or right as listed for each post. Label every post before cutting.</div></div>
       <h3>Rails</h3>
-      <div class="muted">Rails need no notches. Their ends finish flush with the outside of the posts, so front/back rails are the full width (${W}) and side rails are the full depth (${D}). Each bolt hole in a rail is ${P / 2} mm from the rail end, at the height shown in the table${deep ? `; ${deep === 1 ? 'the 140 mm rail gets' : 'the 140 mm rails get'} two holes, 40 mm in from each edge` : ''}.</div>
+      <div class="muted">Rails need no notches. Their ends finish flush with the outside of the end posts. Rails that pass a middle post are bolted to it too. Bolt holes are measured from the left-hand end of the rail (as you face it from the front).</div>
+      <table class="buy"><thead><tr><th>Part</th><th>Rail</th><th class="n">Section</th><th class="n">Length</th><th class="n">Bolt holes from left end</th><th>Across the rail</th></tr></thead><tbody>${railRows.join('')}</tbody></table>
       <h3>How to cut a notch with hand tools or a circular saw</h3>
       <ol>
-        <li>Cut all four posts to ${H} mm and check both ends are square. Mark the bottom end of each post.</li>
+        <li>Cut all ${nP} posts to ${H} mm and check both ends are square. Mark the bottom end of each post and label it with its position (for example "back-middle").</li>
         <li>Measure your actual rails before marking. Pine is often 1–2 mm off its stated size, so use the real rail height for each notch and keep the bottom edge where the table puts it.</li>
-        <li>Clamp the four posts side by side with their bottom ends level. Mark the face L lines across all four at once with a square, measuring every line from the bottom with one pull of the tape. Then roll two posts one way and two the other way (see "Which way round") and mark face S the same way.</li>
+        <li>Clamp the posts of one type side by side with their bottom ends level. Mark the face L lines across them at once with a square, measuring every line from the bottom with one pull of the tape. Then roll each post so its face S is on the side listed for it, and mark face S the same way.</li>
         <li>Carry the lines round onto both edges of the face and mark the 35 mm depth on each edge.</li>
         <li>Saw just inside both lines down to the depth mark. Make extra saw cuts every 10–15 mm between them. A circular saw set to 35 mm deep does this quickly.</li>
+        <li>Notches that reach the top of the post (the upper front/back rails) are open at the top. Saw across at the bottom line, then split the waste off down to it from the top end.</li>
         <li>Knock out the waste with a hammer or chisel, then pare the bottom flat. Check the depth across the whole notch with a rail offcut.</li>
         <li>Aim for a snug tap-in fit. If a rail is loose, glue a thin packer to the notch rather than relying on the bolt.</li>
-        <li>Seal the bare wood inside every notch before fitting the rails, because this is where water collects.</li>
-      </ol>`;
+        <li>Seal the bare wood inside every notch, and the post tops, before fitting the rails, because this is where water collects.</li>
+      </ol>
+      <div class="muted">The upper bolt is only 35 mm below the top of the post, close to the end grain. Drill it cleanly, don't over-tighten it, and add a galvanised framing strap over the post top when you fit the roof.</div>`;
   }
 
   function build() {
@@ -1922,9 +1957,12 @@
     const postKey = document.getElementById('postMat').value, topKey = document.getElementById('topMat').value;
     P = POSTS[postKey].size;
     TT = TOPS[topKey].thick;
-    const { W, D, H, TOP_Y } = params;
-    const X0 = W / 2, Z0 = D / 2, span = W - 2 * P;
-    const benchRail = railFor(span, pointSag), lowRail = railFor(span, shelfSag);
+    const { C, B, D, H, TOP_Y } = params;
+    const hasCup = C > 0;
+    // Overall width = cupboard + bench insides plus the posts. The bench bay is Wb wide (its own posts included), centred at XB.
+    const W = B + 2 * P + (hasCup ? C + P : 0);
+    const X0 = W / 2, Z0 = D / 2, Wb = B + 2 * P, XB = X0 - Wb / 2, benchL = X0 - Wb, span = B;
+    const benchRail = railFor(Math.max(B, C), pointSag), lowRail = railFor(Math.max(B, C), shelfSag);
     const hasUpper = H - TOP_Y >= 600;
 
     // Front/back ("long") rails and side ("short") rails at each level: { y: underside, h: height }.
@@ -1935,55 +1973,71 @@
       bench: { y: L.bench.y - GAP - 70, h: 70 }
     };
     if (hasUpper) S.upper = { y: L.upper.y - GAP - 70, h: 70 };
+    // Post columns, left to right. sFace is the side face that takes the side rails (-1 left, +1 right).
+    const cols = hasCup
+      ? [{ id: 'left', x1: -X0, sFace: -1 }, { id: 'middle', x1: benchL, sFace: -1 }, { id: 'right', x1: X0 - P, sFace: 1 }]
+      : [{ id: 'left', x1: -X0, sFace: -1 }, { id: 'right', x1: X0 - P, sFace: 1 }];
+    // Above the shelf the cupboard front stays open (for a mower and long tools, and doors later), so only the shelf and upper front rails cross it.
+    const longRails = [];
+    for (const k in L) for (const sz of [1, -1]) {
+      const full = sz < 0 || k === 'upper' || k === 'low';
+      longRails.push({ k, sz, ...L[k], x1: full ? -X0 : benchL, x2: X0 });
+    }
+    const passes = (r, col) => col.x1 >= r.x1 - 1 && col.x1 + P <= r.x2 + 1;
+    longRails.forEach(r => { r.len = Math.round(r.x2 - r.x1); r.cols = cols.filter(c => passes(r, c)); });
 
     // ---- Posts, stacked from blocks so each housing is a real notch ----
-    const housings = [];
-    for (const k in L) housings.push({ ...L[k], face: 'z' });
-    for (const k in S) housings.push({ ...S[k], face: 'x' });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const g = new THREE.Group();
+    const posts = [];
+    for (const col of cols) for (const sz of [1, -1]) {
+      const hs = longRails.filter(r => r.sz === sz && r.cols.includes(col)).map(r => ({ face: 'L', k: r.k, y: r.y, h: r.h }));
+      for (const k in S) hs.push({ face: 'S', k, ...S[k] });
+      posts.push({ col, sz, name: `${sz > 0 ? 'front' : 'back'}-${col.id}`, hs });
+    }
+    for (const p of posts) {
+      const { col, sz } = p, g = new THREE.Group();
       const cuts = new Set([0, H]);
-      housings.forEach(h => { cuts.add(h.y); cuts.add(h.y + h.h); });
+      p.hs.forEach(h => { cuts.add(h.y); cuts.add(h.y + h.h); });
       const ys = [...cuts].filter(y => y >= 0 && y <= H).sort((a, b) => a - b);
-      const name = `${sz > 0 ? 'Front' : 'Back'}-${sx < 0 ? 'left' : 'right'} post`;
+      const title = p.name[0].toUpperCase() + p.name.slice(1);
       for (let i = 0; i < ys.length - 1; i++) {
         const ya = ys[i], yb = ys[i + 1];
-        const h = housings.find(h => ya >= h.y && yb <= h.y + h.h);
-        let xo = sx * X0, xi = sx * (X0 - P), zo = sz * Z0, zi = sz * (Z0 - P);
-        if (h && h.face === 'z') zo = sz * (Z0 - RT);
-        if (h && h.face === 'x') xo = sx * (X0 - RT);
-        g.add(box(xo, ya, zo, xi, yb, zi, mats.post, `${name} – ${P}×${P}×${H}` + (h ? ` (housing ${RT} deep × ${h.h} high here)` : '')));
+        const h = p.hs.find(h => ya >= h.y && yb <= h.y + h.h);
+        let x1 = col.x1, x2 = col.x1 + P, zo = sz * Z0, zi = sz * (Z0 - P);
+        if (h && h.face === 'L') zo = sz * (Z0 - RT);
+        if (h && h.face === 'S') { if (col.sFace < 0) x1 += RT; else x2 -= RT; }
+        g.add(box(x1, ya, zo, x2, yb, zi, mats.post, `${title} post – ${P}×${P}×${H}` + (h ? ` (housing ${RT} deep × ${h.h} high here)` : '')));
       }
-      register(g, V(sx * 350, 0, sz * 350), 'post');
+      register(g, V(col.id === 'middle' ? 0 : col.sFace * 350, 0, sz * 350), 'post');
     }
 
     // ---- Rails ----
     const levelName = { low: 'low (shelf)', bench: 'bench-height', upper: 'upper' };
     const railRows = {};
-    for (const k in L) {
-      const { y, h } = L[k], grp = k === 'upper' ? 'upper' : 'rail';
-      railRows[h] = (railRows[h] || 0) + 2;
-      for (const sz of [-1, 1]) {
-        const dir = V(0, 0, sz * 800);
-        register(box(-X0, y, sz * (Z0 - RT), X0, y + h, sz * Z0, h > 70 ? mats.deep : mats.long,
-          `${sz > 0 ? 'Front' : 'Back'} ${levelName[k]} rail – ${h}×35×${W}`), dir, grp);
-        for (const sx of [-1, 1]) for (const by of boltYs(L[k])) bolt('z', sz, sx * (X0 - P / 2), by, sz * Z0, dir, grp === 'upper' ? 'upper' : 'bolt');
-      }
+    for (const r of longRails) {
+      const grp = r.k === 'upper' ? 'upper' : 'rail', dir = V(0, 0, r.sz * 800);
+      railRows[r.h] = (railRows[r.h] || 0) + 1;
+      register(box(r.x1, r.y, r.sz * (Z0 - RT), r.x2, r.y + r.h, r.sz * Z0, r.h > 70 ? mats.deep : mats.long,
+        `${r.sz > 0 ? 'Front' : 'Back'} ${levelName[r.k]} rail – ${r.h}×35×${r.len}`), dir, grp);
+      for (const col of r.cols) for (const by of boltYs(r)) bolt('z', r.sz, col.x1 + P / 2, by, r.sz * Z0, dir, grp === 'upper' ? 'upper' : 'bolt');
     }
     for (const k in S) {
       const { y, h } = S[k], grp = k === 'upper' ? 'upper' : 'rail';
-      for (const sx of [-1, 1]) {
-        const dir = V(sx * 800, 0, 0);
-        register(box(sx * (X0 - RT), y, -Z0, sx * X0, y + h, Z0, mats.short,
-          `${sx < 0 ? 'Left' : 'Right'} ${levelName[k]} side rail – 70×35×${D}`), dir, grp);
-        for (const sz of [-1, 1]) for (const by of boltYs(S[k])) bolt('x', sx, sx * X0, by, sz * (Z0 - P / 2), dir, grp === 'upper' ? 'upper' : 'bolt');
+      for (const col of cols) {
+        const sx = col.sFace, xo = sx < 0 ? col.x1 : col.x1 + P;
+        const dir = V(sx * (col.id === 'middle' ? 400 : 800), 0, 0);
+        register(box(xo, y, -Z0, xo - sx * RT, y + h, Z0, mats.short,
+          `${col.id[0].toUpperCase() + col.id.slice(1)} ${levelName[k]} side rail – 70×35×${D}`), dir, grp);
+        for (const sz of [-1, 1]) for (const by of boltYs(S[k])) bolt('x', sx, xo, by, sz * (Z0 - P / 2), dir, grp === 'upper' ? 'upper' : 'bolt');
       }
     }
+
+    // Everything from here to the slabs is built around x = 0 for the bench bay, then moved across by XB.
+    const benchPart0 = parts.length;
 
     // ---- Bearers: 70×35 between front and back rails, flush with the rail tops ----
     const bearerLen = D - 2 * RT, nBearers = Math.max(2, Math.ceil(span / 600) + 1);
     const evenXs = () => {
-      const x1 = X0 - P - RT / 2;
+      const x1 = Wb / 2 - P - RT / 2;
       return [...Array(nBearers)].map((_, i) => -x1 + (2 * x1) * i / (nBearers - 1));
     };
     function bearers(yTop, what, dir, group, xs) {
@@ -1996,7 +2050,7 @@
 
     // ---- Storage: large boxes on the shelf, food pans hanging above them ----
     const boxKey = document.getElementById('boxMat').value, panKey = document.getElementById('panMat').value;
-    const bx = BOXES[boxKey], clearW = W - 2 * P, railBottom = L.bench.y;
+    const bx = BOXES[boxKey], clearW = B, railBottom = L.bench.y;
     const storeWarn = [];
     let nBoxes = 0, boxTop = shelfTop;
     if (bx) {
@@ -2050,21 +2104,37 @@
       }
     }
 
-    // ---- Benchtop and bottom shelf ----
-    notchedSlab(X0, Z0, TOP_Y, TT, mats.top, `Benchtop – ${TOPS[topKey].label}, ${W}×${D}×${TT}, ${P}×${P} notch at each corner. Surface at ${TOP_Y} mm`, V(0, 1000, 0), 'top');
-    notchedSlab(X0, Z0, shelfTop, PLY, mats.shelf, `Bottom shelf – ${W}×${D} plywood, ${PLY} thick, ${P}×${P} corner notches. Surface at ${shelfTop} mm`, V(0, 280, 0), 'shelf');
+    // ---- Benchtop and bottom shelf (bench bay only) ----
+    notchedSlab(Wb / 2, Z0, TOP_Y, TT, mats.top, `Benchtop – ${TOPS[topKey].label}, ${Wb}×${D}×${TT}, ${P}×${P} notch at each corner. Surface at ${TOP_Y} mm`, V(0, 1000, 0), 'top');
+    notchedSlab(Wb / 2, Z0, shelfTop, PLY, mats.shelf, `Bottom shelf – ${Wb}×${D} plywood, ${PLY} thick, ${P}×${P} corner notches. Surface at ${shelfTop} mm`, V(0, 280, 0), 'shelf');
+    for (const p of parts.slice(benchPart0)) { p.obj.position.x += XB; p.home.x += XB; }
+
+    // ---- Cupboard bottom shelf: its own plywood and bearers; it butts the bench shelf at the middle posts ----
+    const nCupBearers = hasCup ? Math.max(2, Math.ceil(C / 600) + 1) : 0;
+    if (hasCup) {
+      const a = -X0 + P + RT / 2, b = benchL - RT / 2;
+      for (let i = 0; i < nCupBearers; i++) {
+        const x = a + (b - a) * i / (nCupBearers - 1);
+        register(box(x - RT / 2, lowTop - 70, -(Z0 - RT), x + RT / 2, lowTop, Z0 - RT, mats.bearer,
+          `Cupboard shelf bearer – 70×35×${bearerLen} (screwed through the rails)`), V(0, 120, 0), 'shelfBearer');
+      }
+      slab(-X0, benchL, true, false, Z0, shelfTop, PLY, mats.shelf,
+        `Cupboard bottom shelf – ${C + P}×${D} plywood, ${PLY} thick, ${P}×${P} notches at the two outer corners. Surface at ${shelfTop} mm`, V(0, 280, 0), 'shelf');
+    }
 
     // ---- Dimensions ----
     const clear = L.bench.y - shelfTop;
-    dim(V(-X0, 0, Z0), V(X0, 0, Z0), V(0, 0, 520), `${W}`);
+    dim(V(-X0, 0, Z0), V(X0, 0, Z0), V(0, 0, 520), `${W} overall`);
+    dim(V(benchL + P, H, Z0), V(X0 - P, H, Z0), V(0, 200, 0), `${B} benchtop (inside)`);
+    if (hasCup) dim(V(-X0 + P, H, Z0), V(benchL, H, Z0), V(0, 420, 0), `${C} cupboard (inside)`);
     dim(V(X0, 0, -Z0), V(X0, 0, Z0), V(380, 0, 0), `${D}`);
     dim(V(-X0, 0, -Z0), V(-X0, H, -Z0), V(-380, 0, 0), `${H}`);
     dim(V(X0, 0, Z0), V(X0, TOP_Y, Z0), V(0, 0, 260), `${TOP_Y}`);
-    const dx = -X0 + P + 300;
+    const dx = benchL + P + 300;
     dim(V(dx, 0, Z0), V(dx, shelfTop, Z0), V(0, 0, 80), `${shelfTop}`);
     dim(V(dx, shelfTop, Z0), V(dx, L.bench.y, Z0), V(0, 0, 80), `${clear} clear`);
 
-    person.position.set(0, 0, Z0 + 700);
+    person.position.set(XB, 0, Z0 + 700);
 
     // ---- Summary and cut list ----
     const f1 = v => v.toFixed(1);
@@ -2073,10 +2143,6 @@
     if (!lowRail.ok) warn.push(`Shelf rails sag about ${f1(lowRail.sag)} mm long-term even at 140×35. Add a middle leg or use deeper rails.`);
     if (!hasUpper) warn.push('Posts end less than 600 mm above the top, so the upper rails are left out.');
     document.getElementById('summary').innerHTML =
-      `<div>${W} W × ${D} D × ${H} H. Benchtop surface at ${TOP_Y}.</div>` +
-      `<div>Shelf surface at ${shelfTop}. Clear height under the bench rail: <b>${clear}</b>.</div>` +
-      `<div>Bench-height front/back rails: <b>${benchRail.h}×35</b> (≈${f1(benchRail.sag)} mm sag with 50 kg at mid-span).</div>` +
-      `<div>Shelf front/back rails: <b>${lowRail.h}×35</b> (≈${f1(lowRail.sag)} mm long-term sag with 100 kg on the shelf).</div>` +
       warn.map(w => `<div class="warn">${w}</div>`).join('');
     const fits = [];
     if (bx) fits.push(`${nBoxes} × ${bx.label} boxes on the shelf (top at ${boxTop}).`);
@@ -2084,34 +2150,42 @@
     document.getElementById('storage').innerHTML = fits.map(t => `<div>${t}</div>`).join('') + storeWarn.map(w => `<div class="warn">${w}</div>`).join('');
 
     // Lettered parts; the buy list refers to these letters.
-    const sideCount = 2 * Object.keys(S).length;
+    const sideCount = cols.length * Object.keys(S).length;
     const sec = h => `${h}x35`;
-    const cutParts = [
-      { k: 'A', name: 'Posts', sec: 'post', label: `${P}×${P}`, qty: 4, len: H, mat: mats.post },
-      { k: 'B', name: 'Bench-height front/back rails', sec: sec(L.bench.h), qty: 2, len: W, mat: L.bench.h > 70 ? mats.deep : mats.long },
-      { k: 'C', name: 'Shelf front/back rails', sec: sec(L.low.h), qty: 2, len: W, mat: L.low.h > 70 ? mats.deep : mats.long }
-    ];
-    if (hasUpper) cutParts.push({ k: 'D', name: 'Upper front/back rails', sec: '70x35', qty: 2, len: W, mat: mats.long });
+    const cutParts = [{ k: 'A', name: 'Posts', sec: 'post', label: `${P}×${P}`, qty: posts.length, len: H, mat: mats.post }];
+    // Front/back rails, grouped by level and length (bench-bay rails are shorter than full-width ones).
+    const kLetter = { bench: 'B', low: 'C', upper: 'D' };
+    const kName = { bench: 'Bench-height', low: 'Shelf', upper: 'Upper (flush with post tops)' };
+    const railGroups = [];
+    for (const k of ['bench', 'low', 'upper']) for (const r of longRails.filter(r => r.k === k)) {
+      let g = railGroups.find(g => g.k === kLetter[k] && g.len === r.len && g.sec === sec(r.h));
+      if (!g) railGroups.push(g = { k: kLetter[k], sides: [], sec: sec(r.h), qty: 0, len: r.len, mat: r.h > 70 ? mats.deep : mats.long, lvl: k });
+      g.qty++; if (!g.sides.includes(r.sz > 0 ? 'front' : 'back')) g.sides.push(r.sz > 0 ? 'front' : 'back');
+    }
+    railGroups.forEach(g => { g.name = `${kName[g.lvl]} ${g.sides.join('/')} rail${g.qty > 1 ? 's' : ''}` + (g.len === W && hasCup ? ' (full width)' : hasCup ? ' (bench bay only)' : ''); });
+    cutParts.push(...railGroups);
     cutParts.push(
       { k: 'E', name: 'Side rails', sec: '70x35', qty: sideCount, len: D, mat: mats.short },
       { k: 'F', name: 'Benchtop bearers', sec: '70x35', qty: topBearerXs.length, len: bearerLen, mat: mats.bearer },
-      { k: 'G', name: 'Shelf bearers', sec: '70x35', qty: nBearers, len: bearerLen, mat: mats.bearer });
+      { k: 'G', name: hasCup ? 'Shelf bearers (bench and cupboard)' : 'Shelf bearers', sec: '70x35', qty: nBearers + nCupBearers, len: bearerLen, mat: mats.bearer });
     const topPart = topKey === 'ply'
-      ? { k: 'H', name: `Benchtop, 2 layers of ${PLY} mm ply glued together`, qty: 2, w: D, len: W, mat: mats.top }
-      : { k: 'H', name: `Benchtop, ${TOPS[topKey].label} ${TT} mm`, qty: 1, w: D, len: W, mat: mats.top };
+      ? { k: 'H', name: `Benchtop, 2 layers of ${PLY} mm ply glued together`, qty: 2, w: D, len: Wb, mat: mats.top }
+      : { k: 'H', name: `Benchtop, ${TOPS[topKey].label} ${TT} mm`, qty: 1, w: D, len: Wb, mat: mats.top };
     const sheetParts = [
-      { k: 'J', name: `Bottom shelf, ${PLY} mm ply (may be 2 strips)`, qty: 1, w: D, len: W, mat: mats.shelf, splittable: true }
+      { k: 'J', name: `Bottom shelf${hasCup ? ' (bench)' : ''}, ${PLY} mm ply (may be 2 strips)`, qty: 1, w: D, len: Wb, mat: mats.shelf, splittable: true }
     ];
+    if (hasCup) sheetParts.push({ k: 'M', name: `Cupboard bottom shelf, ${PLY} mm ply (may be 2 strips)`, qty: 1, w: D, len: C + P, mat: mats.shelf, splittable: true });
 
     const nHangers = nPans ? nPans + 1 : 0;
     const perStrip = Math.floor((2400 + KERF) / (hangerLen + KERF));
     const hangerPart = nHangers ? { k: 'K', name: `Pan hangers, ${PLY} mm ply`, qty: nHangers, w: hangerH, len: hangerLen, strips: Math.ceil(nHangers / perStrip), perStrip } : null;
     const storage = { bx, nBoxes, pan, nPans, panClash, anglePieces: 2 * nPans, angleLen: hangerLen };
 
-    model = { W, D, H, TOP_Y, X0, Z0, L, S, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, nTopBearers: topBearerXs.length, cutParts, sheetParts, topPart, hangerPart, storage, P };
+    model = { W, Wb, B, C, hasCup, D, H, TOP_Y, X0, Z0, L, S, cols, posts, longRails, shelfTop, clear, benchRail, lowRail, boltCount, nBearers: nBearers + nCupBearers, nTopBearers: topBearerXs.length, cutParts, sheetParts, topPart, hangerPart, storage, P };
     renderBuyList(model);
     renderSpec(model);
     applyVis();
+    if (typeof saveSettings === 'function') saveSettings();
   }
 
   // ---- Controls ----
@@ -2147,7 +2221,7 @@
   document.getElementById('showDims').onchange = e => { vis.dims = e.target.checked; };
   document.getElementById('showPerson').onchange = e => { person.visible = e.target.checked; };
 
-  const inputs = { W: 'inW', D: 'inD', H: 'inH', TOP_Y: 'inT' };
+  const inputs = { C: 'inC', B: 'inB', D: 'inD', H: 'inH', TOP_Y: 'inT' };
   let timer = null;
   // While typing, redraw only when every value is in range. On commit (Enter or leaving the field), clamp and write back.
   function readInputs(commit) {
@@ -2170,6 +2244,44 @@
     el.oninput = () => { clearTimeout(timer); timer = setTimeout(() => readInputs(false), 400); };
     el.onchange = () => { clearTimeout(timer); readInputs(true); };
   }
+
+  // ---- Remember settings in this browser (sizes, choices and show/hide ticks) ----
+  const STORE_KEY = 'workbench.settings.v1';
+  const selIds = ['boxMat', 'panMat', 'postMat', 'topMat', 'plyMat'];
+  const chkIds = [...document.querySelectorAll('#panel input[type=checkbox]')].map(e => e.id);
+  function saveSettings() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        params,
+        sel: Object.fromEntries(selIds.map(id => [id, document.getElementById(id).value])),
+        chk: Object.fromEntries(chkIds.map(id => [id, document.getElementById(id).checked]))
+      }));
+    } catch (e) { /* storage unavailable (private mode or blocked): settings just aren't kept */ }
+  }
+  function loadSettings() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { }
+    if (!s || typeof s !== 'object') return;
+    for (const k in inputs) {
+      const el = document.getElementById(inputs[k]), v = Math.round(Number(s.params && s.params[k]));
+      if (Number.isFinite(v)) params[k] = Math.min(+el.max, Math.max(+el.min, v));
+    }
+    if (params.H < params.TOP_Y) params.H = params.TOP_Y;
+    for (const k in inputs) document.getElementById(inputs[k]).value = params[k];
+    for (const id of selIds) {
+      const el = document.getElementById(id), v = s.sel && s.sel[id];
+      if ([...el.options].some(o => o.value === v)) el.value = v;
+    }
+    for (const id of chkIds) {
+      const el = document.getElementById(id), v = s.chk && s.chk[id];
+      if (typeof v === 'boolean') { el.checked = v; el.dispatchEvent(new Event('change')); }
+    }
+  }
+  document.getElementById('panel').addEventListener('change', saveSettings);
+  document.getElementById('resetAll').onclick = () => {
+    try { localStorage.removeItem(STORE_KEY); } catch (e) { }
+    location.reload();
+  };
 
   function views() {
     const { W, H, TOP_Y, X0, Z0 } = model, d = Math.max(W, H);
@@ -2222,6 +2334,7 @@
   window.addEventListener('resize', resize);
   resize();
 
+  loadSettings();
   build();
   setView('iso', true);
 

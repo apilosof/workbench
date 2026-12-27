@@ -31,23 +31,29 @@
   .warn { color: #f0883e; font-size: 11.5px; margin-top: 4px; }
   #summary div { margin: 2px 0; }
   select { background: #0d1117; color: #e6e6e6; border: 1px solid #444c56; border-radius: 4px; padding: 2px 4px; font: inherit; width: 100%; }
-  #buy { position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(860px, calc(100% - 300px)); overflow: auto; background: rgba(20,23,27,.97); border: 1px solid #3a3f46; border-radius: 8px; padding: 12px 16px; box-sizing: border-box; }
-  #buy[hidden] { display: none; }
+  .sheet { position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(860px, calc(100% - 300px)); overflow: auto; background: #14171b; border: 1px solid #3a3f46; border-radius: 8px; padding: 12px 16px; box-sizing: border-box; }
+  .sheet[hidden] { display: none; }
   .buyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
-  #buy h3 { font-size: 13px; margin: 14px 0 4px; color: #9fb3c8; }
+  .sheet h3 { font-size: 13px; margin: 14px 0 4px; color: #9fb3c8; }
+  .sheet ol { margin: 4px 0; padding-left: 20px; font-size: 12.5px; }
+  .sheet ol li { margin: 3px 0; }
+  .specdraw { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .specdraw svg { color: #c9d1d9; font-family: inherit; }
   table.buy { font-size: 12.5px; }
   table.buy th { text-align: left; font-weight: 600; color: #9fb3c8; padding: 3px; border-bottom: 1px solid #444c56; }
   table.buy td { padding: 4px 3px; }
   table.buy tfoot td { border-top: 1px solid #444c56; font-size: 13px; }
-  #buy a { color: #79c0ff; }
+  .sheet a { color: #79c0ff; }
   .warnrow td { color: #f0883e; }
   @media print {
     #view, #panel, #hint, #tip, .buyhead .btns { display: none !important; }
     html, body { overflow: visible; height: auto; background: #fff; color: #000; }
-    #buy { position: static; width: auto; border: 0; background: #fff; color: #000; padding: 0; overflow: visible; }
-    #buy[hidden] { display: block !important; }
-    #buy a { color: #000; }
-    .muted, table.buy th, #buy h3 { color: #333; }
+    .sheet { position: static; width: auto; border: 0; background: #fff; color: #000; padding: 0; overflow: visible; }
+    .sheet.print { display: block !important; }
+    .sheet:not(.print) { display: none !important; }
+    .sheet a { color: #000; }
+    .specdraw svg { color: #000; }
+    .muted, table.buy th, .sheet h3 { color: #333; }
     table.buy td, table.buy th { border-color: #999; }
   }
 </style>
@@ -76,6 +82,26 @@
   <label><input type="checkbox" id="showBolts" checked> Bolts</label>
   <label><input type="checkbox" id="showUpper" checked> Upper (ceiling) rails</label>
   <label><input type="checkbox" id="showPerson"> 1.75 m person for scale</label>
+  <label><input type="checkbox" id="showBoxes" checked> Large boxes</label>
+  <label><input type="checkbox" id="showPans" checked> Food pans, hangers &amp; runners</label>
+
+  <h2>Storage under the bench</h2>
+  <div class="inp" style="grid-template-columns: 52px 1fr;">
+    <label for="boxMat">Boxes</label>
+    <select id="boxMat">
+      <option value="b80" selected>All Set 80 L (430 tall)</option>
+      <option value="b60">All Set 60 L (340 tall)</option>
+      <option value="none">None</option>
+    </select>
+    <label for="panMat">Pans</label>
+    <select id="panMat">
+      <option value="auto" selected>1/1 pans, deepest that fits</option>
+      <option value="200">1/1 pans, 200 deep</option>
+      <option value="100">1/1 pans, 100 deep</option>
+      <option value="none">None</option>
+    </select>
+  </div>
+  <div id="storage" class="muted" style="margin-top:6px"></div>
 
   <h2>Camera</h2>
   <div class="btns">
@@ -109,16 +135,26 @@
   <div style="margin-top:6px">Estimated total: <b id="buyTotal"></b></div>
   <div class="btns" style="margin-top:6px"><button id="openBuy">Open buy &amp; cut list</button></div>
 
+  <h2>Joinery</h2>
+  <div class="btns"><button id="openSpec">Open joinery cut spec</button></div>
+
   <h2>Notes</h2>
   <div class="muted">Housings are 35 mm deep, so every rail is flush with the posts. Front/back and side housings on a post are always at least 50 mm apart. 140 mm rails get two bolts at each end. Sag figures assume MGP10 pine and the rail working alone, with no help from the top. Use them to compare options, not as a design check.</div>
 </div>
 <div id="tip"></div>
-<div id="buy" hidden>
+<div id="buy" class="sheet print" hidden>
   <div class="buyhead">
     <h2 style="margin:0">Workbench – buy &amp; cut list (Bunnings)</h2>
     <div class="btns"><button id="printBuy">Print</button><button id="closeBuy">Close</button></div>
   </div>
   <div id="buyBody"></div>
+</div>
+<div id="spec" class="sheet" hidden>
+  <div class="buyhead">
+    <h2 style="margin:0">Workbench – joinery cut spec (posts)</h2>
+    <div class="btns"><button id="printSpec">Print</button><button id="closeSpec">Close</button></div>
+  </div>
+  <div id="specBody"></div>
 </div>
 <div id="hint">Drag to orbit · right-drag to pan · scroll to zoom · hover a part for details</div>
 
@@ -1300,7 +1336,15 @@
     top:    new THREE.MeshStandardMaterial({ color: 0xb89c72, roughness: 0.75 }),
     shelf:  new THREE.MeshStandardMaterial({ color: 0xd8c3a0, roughness: 0.85 }),
     bolt:   new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.8, roughness: 0.35 }),
-    person: new THREE.MeshStandardMaterial({ color: 0x5b7fa6, roughness: 0.9, transparent: true, opacity: 0.55 })
+    person: new THREE.MeshStandardMaterial({ color: 0x5b7fa6, roughness: 0.9, transparent: true, opacity: 0.55 }),
+    // All Set storage box: grey body, lime-green lid and clips.
+    boxBody:   new THREE.MeshStandardMaterial({ color: 0x6b7075, roughness: 0.6 }),
+    boxLid:    new THREE.MeshStandardMaterial({ color: 0x8dc63f, roughness: 0.5 }),
+    boxHandle: new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.7 }),
+    pan:       new THREE.MeshStandardMaterial({ color: 0xf3f2ec, roughness: 0.35, transparent: true, opacity: 0.88 }),
+    panClash:  new THREE.MeshStandardMaterial({ color: 0xe5534b, roughness: 0.4, transparent: true, opacity: 0.85 }),
+    hanger:    new THREE.MeshStandardMaterial({ color: 0xd9c49e, roughness: 0.85 }),
+    alu:       new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.7, roughness: 0.35 })
   };
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x3a2a18, transparent: true, opacity: 0.55 });
   const dimMat = new THREE.LineBasicMaterial({ color: 0xf0c674, depthTest: false, transparent: true });
@@ -1468,6 +1512,22 @@
     acacia: { thick: 33, label: 'SpecRite brown acacia panel', title: 'SpecRite 2400 × 900 × 33 mm brown acacia multi-use timber panel', price: 199, maxW: 2400, maxD: 900, url: BUN + 'specrite-2400-x-900-x-33mm-brown-acacia-multi-use-timber-panel_p0472677' },
     hevea:  { thick: 36, label: 'Kaboodle hevea benchtop', title: 'Kaboodle 2400 × 600 × 36 mm hevea timber benchtop', price: 407, maxW: 2400, maxD: 600, url: BUN + 'kaboodle-2400-x-600-x-36mm-hevea-timber-benchtop_p0082263' }
   };
+  // Storage under the bench. Box d is the depth into the bench; h includes the lid.
+  const BOXES = {
+    b80: { label: 'All Set 80 L', w: 415, d: 620, h: 430, price: 15.90, title: 'All Set 80 L grey and green heavy duty storage container with flat lid', url: BUN + 'all-set-80l-grey-and-green-heavy-duty-storage-container-with-flat-lid_p0201356' },
+    b60: { label: 'All Set 60 L', w: 415, d: 620, h: 340, price: 11.90, title: 'All Set 60 L grey and green heavy duty storage container with flat lid', url: BUN + 'all-set-60l-grey-and-green-heavy-duty-storage-container-with-flat-lid_p0406873' }
+  };
+  const TRENTON = 'https://www.trenton.com.au/products/food-pans/gastroplast-food-pans/polypropylene-food-pan-1-1-size/';
+  const PANS = {
+    200: { h: 200, title: 'Gastroplast 1/1 polypropylene food pan, 200 deep (24 L) – code 859108', url: TRENTON + '859108' },
+    100: { h: 100, title: 'Gastroplast 1/1 polypropylene food pan, 100 deep (12 L) – code 859104', url: TRENTON + '859104' }
+  };
+  // 1/1 pans are 530 × 325 over the rim. Each pan hangs by its rim on two aluminium angles, one screwed
+  // to each plywood hanger, and slides out the front under the bench rail.
+  const PAN_L = 530, PAN_W = 325, RIM = 8, BAY = 330, HANGER_T = 17;
+  const ANG = { up: 20, out: 12, t: 1.4 };   // 20 × 12 angle: 20 leg on the hanger, 12 leg under the rim
+  const RAIL_CLEAR = 10, BOX_CLEAR = 10;     // rim below the bench rail; pan above the boxes
+  const ANGLE_STOCK = { title: 'Metal Mate 20 × 12 × 1.4 mm 3 m aluminium unequal angle – silver', price: 16.95, len: 3000, url: BUN + 'metal-mate-20-x-12-x-1-4mm-3m-aluminium-unequal-angle-silver_p1079496' };
   const PLYS = {
     cd:  { title: 'STRUCTAply 2400 × 1200 × 17 mm structural CD-grade plywood', price: 100.50, url: BUN + 'structaply-2400-x-1200-x-17mm-structural-cd-grade-plywood_p0340166' },
     f14: { title: 'STRUCTAply 2400 × 1200 × 17 mm F14 formwork plywood', price: 85.00, url: BUN + 'structaply-2400-x-1200-x-17mm-f14-plywood-formwork_p0390072' }
@@ -1526,7 +1586,18 @@
 
   // Rip plywood strips (2400 long) from 1200-wide sheets. Benchtop layers must be one piece;
   // the shelf may be made from narrower strips that add up to its depth.
-  function planSheets(W, D, sheetParts) {
+  function planSheets(W, D, sheetParts, extraStrips = []) {
+    const plan = planSheetsMain(W, D, sheetParts);
+    // Narrow strips (pan hangers) go into leftover width, or onto a new sheet if none is wide enough.
+    for (const st of extraStrips) for (let i = 0; i < st.count; i++) {
+      let s = plan.sheets.find(s => s.left >= st.w);
+      if (!s) { s = { left: 1200, rips: [] }; plan.sheets.push(s); }
+      (s.extra = s.extra || []).push(st.label);
+      s.left -= st.w + KERF;
+    }
+    return plan;
+  }
+  function planSheetsMain(W, D, sheetParts) {
     const SL = 2400, SW = 1200, MIN = 60;
     if (W > SL) {
       // Longer than a sheet: each layer is one or more full 2400 pieces plus a shorter piece.
@@ -1590,7 +1661,8 @@
     }
     const timber = Object.entries(bySec).map(([sec, pieces]) => groupBoards(packBoards(pieces, STOCK[sec]), STOCK[sec])).flat();
     const sheetParts = topKey === 'ply' ? [m.topPart, ...m.sheetParts] : m.sheetParts;
-    const sheet = planSheets(m.W, m.D, sheetParts);
+    const sheet = planSheets(m.W, m.D, sheetParts, m.hangerPart
+      ? [{ w: m.hangerPart.w, count: m.hangerPart.strips, label: `${m.hangerPart.k} ${m.hangerPart.w} (cut into ${m.hangerPart.perStrip} × ${m.hangerPart.len})` }] : []);
     const ply = PLYS[plyKey];
     let panel = null;
     if (topKey !== 'ply') {
@@ -1600,7 +1672,7 @@
       if (qty > 1) warn.push(`The bench is longer than one ${top.maxW} panel, so the top needs ${qty} panels joined end to end over a bearer.`);
       panel = { ...top, qty, warn, offcut: Math.max(0, top.maxD - m.D) };
     }
-    const bearerScrews = 4 * 2 * m.nBearers;
+    const bearerScrews = 4 * (m.nTopBearers + m.nBearers);
     const topScrews = 2 * (2 * Math.ceil(m.W / 250) + 3 * m.nBearers);
     const hw = [
       { ...HW.bolts, qty: Math.ceil(m.boltCount / 12), note: `${m.boltCount} needed` },
@@ -1613,7 +1685,17 @@
     const plyTotal = sheet.sheets.length * ply.price;
     const topTotal = panel ? panel.qty * panel.price : 0;
     const hwTotal = hw.reduce((s, h) => s + h.qty * h.price, 0);
-    return { timber, sheet, ply, panel, hw, timberTotal, plyTotal, topTotal, hwTotal, total: timberTotal + plyTotal + topTotal + hwTotal };
+    // Storage: boxes and runner angle from Bunnings; pans from Trenton (price not listed online).
+    const st = m.storage, store = [];
+    if (st.bx && st.nBoxes) store.push({ title: st.bx.title, url: st.bx.url, qty: st.nBoxes, price: st.bx.price, note: 'stand on the shelf' });
+    if (st.pan && st.nPans) {
+      const perLen = Math.floor((ANGLE_STOCK.len + KERF) / (st.angleLen + KERF));
+      store.push({ title: ANGLE_STOCK.title, url: ANGLE_STOCK.url, qty: Math.ceil(st.anglePieces / perLen), price: ANGLE_STOCK.price,
+        note: `Cut into ${st.anglePieces} × ${st.angleLen} runners (${perLen} per length), 2 per pan. Screw the 20 mm leg to the hanger with the 12 mm leg pointing into the bay, under the pan rim.` });
+      store.push({ title: st.pan.title, url: st.pan.url, qty: st.nPans, price: null, note: 'Trenton International – ask a stockist for the price' + (st.panClash ? '. These do not fit at the current height.' : '') });
+    }
+    const storeTotal = store.reduce((s, r) => s + (r.price ? r.qty * r.price : 0), 0);
+    return { timber, sheet, ply, panel, hw, store, timberTotal, plyTotal, topTotal, hwTotal, storeTotal, total: timberTotal + plyTotal + topTotal + hwTotal + storeTotal };
   }
 
   function renderBuyList(m) {
@@ -1630,9 +1712,10 @@
     const sh = plan.sheet;
     sh.sheets.forEach((s, i) => {
       rows.push(`<tr><td>${n++}</td><td><a href="${plan.ply.url}" target="_blank" rel="noopener">${plan.ply.title}</a></td>` +
-        `<td class="n">1</td><td>` + (sh.long
+        `<td class="n">1</td><td>` + (s.rips.length ? (sh.long
           ? `Rip ${s.rips.length} strip${s.rips.length > 1 ? 's' : ''} ${s.ripWidth} wide, then cut lengths: ${s.rips.join(' ')}. Stagger the joins in the two benchtop layers.`
-          : `Rip lengthways: ${s.rips.join(' · ')}`) + `</td>` +
+          : `Rip lengthways: ${s.rips.join(' · ')}`) : '') +
+          (s.extra ? `${s.rips.length ? '. Also rip' : 'Rip'}: ${s.extra.join(' · ')}` : '') + `</td>` +
         `<td class="n">${Math.max(0, s.left)} wide</td><td class="n">${money(plan.ply.price)}</td></tr>`);
     });
     if (plan.panel) {
@@ -1643,6 +1726,10 @@
       p.warn.forEach(w => rows.push(`<tr class="warnrow"><td></td><td colspan="5">${w}</td></tr>`));
     }
     for (const h of plan.hw) rows.push(`<tr><td>${n++}</td><td><a href="${h.url}" target="_blank" rel="noopener">${h.title}</a></td><td class="n">${h.qty}</td><td class="muted">${h.note}</td><td></td><td class="n">${money(h.qty * h.price)}</td></tr>`);
+    if (plan.store.length) {
+      rows.push(`<tr><td></td><td colspan="5"><b>Storage</b></td></tr>`);
+      for (const s of plan.store) rows.push(`<tr><td>${n++}</td><td><a href="${s.url}" target="_blank" rel="noopener">${s.title}</a></td><td class="n">${s.qty}</td><td class="muted">${s.note}</td><td></td><td class="n">${s.price ? money(s.qty * s.price) : '—'}</td></tr>`);
+    }
 
     // Cost comparison for the alternatives, at the current size.
     const alt = [];
@@ -1672,7 +1759,8 @@
     const keyParts = topKey === 'ply' ? [m.topPart, ...m.sheetParts] : m.sheetParts;
     const keyRows = m.cutParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>${p.label || p.sec.replace('x', '×')}</td><td class="n">${p.qty}</td><td class="n">${p.len}</td></tr>`).join('') +
       (topKey === 'ply' ? '' : `<tr><td><b>${m.topPart.k}</b></td><td>Benchtop, ${TOPS[topKey].label}</td><td>${TOPS[topKey].thick} mm</td><td class="n">1</td><td class="n">${m.W} × ${m.D}</td></tr>`) +
-      keyParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>ply</td><td class="n">${p.qty}</td><td class="n">${p.len} × ${p.w}</td></tr>`).join('');
+      keyParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>ply</td><td class="n">${p.qty}</td><td class="n">${p.len} × ${p.w}</td></tr>`).join('') +
+      (m.hangerPart ? `<tr><td><b>${m.hangerPart.k}</b></td><td>${m.hangerPart.name} (screw each to the benchtop bearer beside it)</td><td>ply</td><td class="n">${m.hangerPart.qty}</td><td class="n">${m.hangerPart.len} × ${m.hangerPart.w}</td></tr>` : '');
     const notes = [];
     if (postKey === 'merbau' || postKey === 'sgum') notes.push('Hardwood glulam posts are special order and much harder to cut housings into by hand than pine or cypress.');
     if (postKey === 'woodhouse') notes.push('Woodhouse posts: brush primer or end-grain preservative into every housing and cut end, because the LOSP treatment is mostly near the surface and cutting removes the primer. Where you can, place each post so no finger joint falls inside a housing.');
@@ -1681,11 +1769,60 @@
     document.getElementById('buyBody').innerHTML =
       `<p class="muted">Workbench ${m.W} W × ${m.D} D × ${m.H} H, benchtop at ${m.TOP_Y}. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}, ${TOPS[topKey].thick} mm. Lengths in mm. Each cut allows ${KERF} mm for the saw blade, including the cut that separates the last piece from the offcut. An offcut of 0 means the piece uses the whole board as bought, so check the board is at least that long with square, undamaged ends. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
       `<table class="buy"><thead><tr><th>#</th><th>Buy at Bunnings</th><th class="n">Qty</th><th>Cut each into (part, length)</th><th class="n">Offcut</th><th class="n">≈ Cost</th></tr></thead><tbody>${rows.join('')}</tbody>` +
-      `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}` + (plan.panel ? `, benchtop ${money(plan.topTotal)}` : '') + `, hardware ${money(plan.hwTotal)})</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
+      `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}` + (plan.panel ? `, benchtop ${money(plan.topTotal)}` : '') + `, hardware ${money(plan.hwTotal)}` + (plan.store.length ? `, storage ${money(plan.storeTotal)} excluding pans` : '') + `)</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
       notes.map(t => `<p class="muted">${t}</p>`).join('') +
       `<h3>Parts key</h3><table class="buy"><thead><tr><th>Part</th><th>What</th><th>Section</th><th class="n">Qty</th><th class="n">Length</th></tr></thead><tbody>${keyRows}</tbody></table>` +
       `<h3>Cost of the alternatives (change from this list)</h3><ul>${alt.map(a => `<li>${a}</li>`).join('')}</ul>`;
     document.getElementById('buyTotal').textContent = money(plan.total);
+  }
+
+  // Box whose top is wTop × dTop and bottom is wBot × dBot (a tapered tub), centred on x, z, from y to y + h.
+  function taper(wTop, dTop, wBot, dBot, h, mat, info) {
+    const g = new THREE.BoxGeometry(1, h, 1);
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const top = pos.getY(i) > 0;
+      pos.setX(i, pos.getX(i) * (top ? wTop : wBot));
+      pos.setZ(i, pos.getZ(i) * (top ? dTop : dBot));
+    }
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat);
+    m.castShadow = m.receiveShadow = true;
+    m.userData.info = info;
+    addEdges(m);
+    pickables.push(m);
+    return m;
+  }
+  // All Set box: tapered grey tub, lip band, grey hand-holds, lime-green lid with clips on both short (front/back) ends.
+  function storageBox(bx, x, yBase) {
+    const g = new THREE.Group(), info = `${bx.label} box – ${bx.d} deep × ${bx.w} wide × ${bx.h} tall with lid`;
+    const lidH = 28, lipH = 18, bodyH = bx.h - lidH;
+    const body = taper(bx.w - 12, bx.d - 12, bx.w - 60, bx.d - 60, bodyH - lipH, mats.boxBody, info);
+    body.position.set(0, (bodyH - lipH) / 2, 0);
+    g.add(body);
+    g.add(box(-bx.w / 2 + 4, bodyH - lipH, -bx.d / 2 + 4, bx.w / 2 - 4, bodyH, bx.d / 2 - 4, mats.boxBody, info));
+    g.add(box(-bx.w / 2, bodyH, -bx.d / 2, bx.w / 2, bx.h - 6, bx.d / 2, mats.boxLid, info));
+    g.add(box(-bx.w / 2 + 20, bx.h - 6, -bx.d / 2 + 20, bx.w / 2 - 20, bx.h, bx.d / 2 - 20, mats.boxLid, info));
+    for (const s of [-1, 1]) {
+      const zf = s * (bx.d / 2 - 4);
+      g.add(box(-70, bodyH - lipH - 40, zf, 70, bodyH - lipH - 12, zf + s * 6, mats.boxHandle, info + ' (hand-hold)'));
+      for (const cx of [-bx.w / 4, bx.w / 4])
+        g.add(box(cx - 32, bodyH - lipH - 22, zf, cx + 32, bodyH + 4, zf + s * 12, mats.boxLid, info + ' (lid clip)'));
+    }
+    g.position.set(x, yBase, 0);
+    return g;
+  }
+  // 1/1 gastronorm pan: flat rim 530 × 325, tapered body below. Long side runs front to back.
+  function foodPan(pan, x, rimTop, clash) {
+    const g = new THREE.Group(), mat = clash ? mats.panClash : mats.pan;
+    const info = `Food pan 1/1, ${pan.h} deep` + (clash ? ' – does NOT fit above the boxes' : '');
+    g.add(box(-PAN_W / 2, -RIM, -PAN_L / 2, PAN_W / 2, 0, PAN_L / 2, mat, info));
+    const bodyH = pan.h - RIM;
+    const body = taper(PAN_W - 26, PAN_L - 26, PAN_W - 60, PAN_L - 60, bodyH, mat, info);
+    body.position.set(0, -RIM - bodyH / 2, 0);
+    g.add(body);
+    g.position.set(x, rimTop, 0);
+    return g;
   }
 
   const person = new THREE.Group();
@@ -1697,6 +1834,87 @@
     [body, head].forEach(m => { m.userData.info = 'Person, 1.75 m'; person.add(m); });
     person.visible = false;
     scene.add(person);
+  }
+
+  // ---- Joinery cut spec: the two notched faces of a post, drawn side by side, plus tables ----
+  function renderSpec(m) {
+    const { H, L, S, P, W, D } = m;
+    const lvl = { low: 'Shelf', bench: 'Bench', upper: 'Upper' };
+    const rows = [];
+    for (const k in L) rows.push({ face: 'L', rail: `${lvl[k]} front/back rail`, ...L[k] });
+    for (const k in S) rows.push({ face: 'S', rail: `${lvl[k]} side rail`, ...S[k] });
+    rows.sort((a, b) => a.y - b.y);
+    rows.forEach((r, i) => { r.n = i + 1; r.bolts = boltYs(r); });
+    const f = Math.round;
+
+    // Heights are to scale; the post width is exaggerated so the notches are readable.
+    const s = 1000 / H, top = 50, fw = 60, lab = 215, gap = 90;
+    const xL = lab, xS = lab + fw + gap, vw = xS + fw + lab, vh = top + H * s + 40;
+    const Y = y => top + (H - y) * s;
+    let g = '';
+    for (const [x, face] of [[xL, 'L'], [xS, 'S']]) {
+      const left = face === 'L', edgeX = left ? x : x + fw, farX = left ? x - lab + 6 : x + fw + lab - 6, tx = left ? x - 6 : x + fw + 6, anchor = left ? 'end' : 'start';
+      g += `<rect x="${x}" y="${Y(H)}" width="${fw}" height="${H * s}" fill="rgba(210,170,110,.28)" stroke="currentColor"/>`;
+      g += `<text x="${x + fw / 2}" y="${top - 26}" text-anchor="middle" font-weight="600" font-size="13" fill="currentColor">Face ${face}</text>`;
+      g += `<text x="${x + fw / 2}" y="${top - 12}" text-anchor="middle" font-size="11" fill="currentColor">${left ? 'front/back rails' : 'side rails'}</text>`;
+      for (const r of rows.filter(r => r.face === face)) {
+        const y0 = Y(r.y), y1 = Y(r.y + r.h);
+        g += `<rect x="${x}" y="${y1}" width="${fw}" height="${y0 - y1}" fill="rgba(240,136,62,.55)" stroke="#f0883e"/>`;
+        g += `<text x="${x + 11}" y="${(y0 + y1) / 2 + 4}" text-anchor="middle" font-size="12" font-weight="700" fill="currentColor">${r.n}</text>`;
+        for (const b of r.bolts) g += `<circle cx="${x + fw / 2 + 6}" cy="${Y(b)}" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/>`;
+        for (const [yy, mm, dy] of [[y1, r.y + r.h, -3], [y0, r.y, 11]]) {
+          g += `<line x1="${edgeX}" y1="${yy}" x2="${farX}" y2="${yy}" stroke="currentColor" stroke-width=".6" stroke-dasharray="3 2"/>`;
+          g += `<text x="${tx}" y="${yy + dy}" text-anchor="${anchor}" font-size="11" fill="currentColor"><tspan font-weight="700">${f(mm)}</tspan> from bottom · ${f(H - mm)} from top</text>`;
+        }
+      }
+    }
+    const mx = xL + fw + gap / 2;
+    g += `<line x1="${mx}" y1="${Y(H)}" x2="${mx}" y2="${Y(0)}" stroke="currentColor" stroke-width=".8" marker-start="url(#arr)" marker-end="url(#arr)"/>`;
+    g += `<text transform="translate(${mx - 5} ${Y(H / 2)}) rotate(-90)" text-anchor="middle" font-size="12" fill="currentColor">post length ${H}</text>`;
+    g += `<text x="${(xL + xS + fw) / 2}" y="${Y(0) + 26}" text-anchor="middle" font-size="11" fill="currentColor">BOTTOM (floor end) – measure from here</text>`;
+    const elev = `<svg viewBox="0 0 ${vw} ${vh}" width="${vw}" height="${vh}" style="max-width:100%;height:auto">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>${g}</svg>`;
+
+    // Plan view of the post at a face L notch.
+    const k = 2, o = 40, pp = P * k, nd = 35 * k;
+    const plan = `<svg viewBox="0 0 ${pp + 2 * o + 60} ${pp + 2 * o + 20}" width="${pp + 2 * o + 60}" height="${pp + 2 * o + 20}">
+      <rect x="${o}" y="${o}" width="${pp}" height="${pp - nd}" fill="rgba(210,170,110,.35)" stroke="currentColor"/>
+      <rect x="${o}" y="${o + pp - nd}" width="${pp}" height="${nd}" fill="rgba(240,136,62,.45)" stroke="#f0883e" stroke-dasharray="4 3"/>
+      <text x="${o + pp / 2}" y="${o + pp - nd / 2 + 4}" text-anchor="middle" font-size="11" fill="currentColor">notch: rail sits here</text>
+      <text x="${o + pp / 2}" y="${o + (pp - nd) / 2 + 4}" text-anchor="middle" font-size="11" fill="currentColor">${P - 35} mm post left</text>
+      <text x="${o + pp / 2}" y="${o - 10}" text-anchor="middle" font-size="11" fill="currentColor">${P} (back of post)</text>
+      <text x="${o + pp / 2}" y="${o + pp + 18}" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor">Face L (outside)</text>
+      <text x="${o + pp + 6}" y="${o + pp - nd / 2 + 4}" font-size="11" fill="currentColor">35 deep</text>
+      <text transform="translate(${o - 8} ${o + pp / 2}) rotate(-90)" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor">Face S (outside)</text>
+    </svg>`;
+
+    const tRows = rows.map(r => `<tr><td><b>${r.n}</b></td><td>${r.face}</td><td>${r.rail}</td><td class="n">${r.h}</td><td class="n">35</td><td class="n">${P}</td>
+      <td class="n">${f(r.y)}</td><td class="n">${f(r.y + r.h)}</td><td class="n">${f(H - r.y - r.h)}</td><td class="n">${f(H - r.y)}</td><td class="n">${r.bolts.map(f).join(', ')}</td></tr>`).join('');
+    const deep = rows.filter(r => r.h > 70).length;
+
+    document.getElementById('specBody').innerHTML = `
+      <div class="muted">All four posts are cut to <b>${H} mm</b> and have the same ${rows.length} notches (housings). Each notch runs across the full ${P} mm width of the face and is 35 mm deep, so the rail sits flush with the outside of the post. Notches are only on the two <b>outside</b> faces: face L takes the front or back rails, and face S takes the side rails. Heights update when you change the sizes on the left.</div>
+      <h3>Notch positions (same on every post)</h3>
+      <table class="buy"><thead><tr><th>#</th><th>Face</th><th>For</th><th class="n">Notch height</th><th class="n">Depth</th><th class="n">Across</th>
+        <th class="n">Bottom edge<br>from bottom</th><th class="n">Top edge<br>from bottom</th><th class="n">Top edge<br>from top</th><th class="n">Bottom edge<br>from top</th><th class="n">Bolt hole centre<br>from bottom</th></tr></thead>
+        <tbody>${tRows}</tbody></table>
+      <div class="specdraw" style="margin-top:10px">${elev}<div><h3 style="margin-top:0">Plan view at a face L notch (front-left post)</h3>${plan}
+        <div class="muted" style="max-width:280px">Bolt holes (circles on the drawing) are centred across the face. Drill 12 mm straight through the rail and the post together, after the rail is fitted, so the holes line up.</div></div></div>
+      <h3>Which way round</h3>
+      <div class="muted">Face S is next to face L. Stand the post up and look down on it with face L towards you. Face S is on your <b>left</b> for the front-left and back-right posts, and on your <b>right</b> for the front-right and back-left posts. So mark two posts each way.</div>
+      <h3>Rails</h3>
+      <div class="muted">Rails need no notches. Their ends finish flush with the outside of the posts, so front/back rails are the full width (${W}) and side rails are the full depth (${D}). Each bolt hole in a rail is ${P / 2} mm from the rail end, at the height shown in the table${deep ? `; ${deep === 1 ? 'the 140 mm rail gets' : 'the 140 mm rails get'} two holes, 40 mm in from each edge` : ''}.</div>
+      <h3>How to cut a notch with hand tools or a circular saw</h3>
+      <ol>
+        <li>Cut all four posts to ${H} mm and check both ends are square. Mark the bottom end of each post.</li>
+        <li>Measure your actual rails before marking. Pine is often 1–2 mm off its stated size, so use the real rail height for each notch and keep the bottom edge where the table puts it.</li>
+        <li>Clamp the four posts side by side with their bottom ends level. Mark the face L lines across all four at once with a square, measuring every line from the bottom with one pull of the tape. Then roll two posts one way and two the other way (see "Which way round") and mark face S the same way.</li>
+        <li>Carry the lines round onto both edges of the face and mark the 35 mm depth on each edge.</li>
+        <li>Saw just inside both lines down to the depth mark. Make extra saw cuts every 10–15 mm between them. A circular saw set to 35 mm deep does this quickly.</li>
+        <li>Knock out the waste with a hammer or chisel, then pare the bottom flat. Check the depth across the whole notch with a rail offcut.</li>
+        <li>Aim for a snug tap-in fit. If a rail is loose, glue a thin packer to the notch rather than relying on the bolt.</li>
+        <li>Seal the bare wood inside every notch before fitting the rails, because this is where water collects.</li>
+      </ol>`;
   }
 
   function build() {
@@ -1764,17 +1982,73 @@
 
     // ---- Bearers: 70×35 between front and back rails, flush with the rail tops ----
     const bearerLen = D - 2 * RT, nBearers = Math.max(2, Math.ceil(span / 600) + 1);
-    function bearers(yTop, what, dir, group) {
+    const evenXs = () => {
       const x1 = X0 - P - RT / 2;
-      for (let i = 0; i < nBearers; i++) {
-        const x = -x1 + (2 * x1) * i / (nBearers - 1);
+      return [...Array(nBearers)].map((_, i) => -x1 + (2 * x1) * i / (nBearers - 1));
+    };
+    function bearers(yTop, what, dir, group, xs) {
+      for (const x of xs) {
         register(box(x - RT / 2, yTop - 70, -(Z0 - RT), x + RT / 2, yTop, Z0 - RT, mats.bearer,
           `${what} bearer – 70×35×${bearerLen} (screwed through the rails)`), dir, group);
       }
     }
     const benchUnder = TOP_Y - TT, lowTop = L.low.y + L.low.h, shelfTop = lowTop + PLY;
-    bearers(benchUnder, 'Benchtop', V(0, 450, 0), 'bearer');
-    bearers(lowTop, 'Shelf', V(0, 120, 0), 'shelfBearer');
+
+    // ---- Storage: large boxes on the shelf, food pans hanging above them ----
+    const boxKey = document.getElementById('boxMat').value, panKey = document.getElementById('panMat').value;
+    const bx = BOXES[boxKey], clearW = W - 2 * P, railBottom = L.bench.y;
+    const storeWarn = [];
+    let nBoxes = 0, boxTop = shelfTop;
+    if (bx) {
+      nBoxes = Math.max(0, Math.floor((clearW - 20) / (bx.w + 20)));
+      boxTop = shelfTop + bx.h;
+      if (boxTop > railBottom - 5) storeWarn.push(`${bx.label} boxes are ${bx.h} tall, but there is only ${railBottom - shelfTop} under the bench rail.`);
+      if (bx.d > D) storeWarn.push(`${bx.label} boxes are ${bx.d} deep, so they stick out ${bx.d - D} past the bench.`);
+      const gap = (clearW - nBoxes * bx.w) / (nBoxes + 1);
+      for (let i = 0; i < nBoxes; i++) {
+        const x = -clearW / 2 + gap + bx.w / 2 + i * (bx.w + gap);
+        register(storageBox(bx, x, shelfTop), V(0, 0, 900), 'boxes');
+      }
+    }
+    const ledgeTop = railBottom - RAIL_CLEAR - RIM, rimTop = ledgeTop + RIM;
+    let pan = null, panClash = false, panNeed = 0, hangerXs = [], nPans = 0;
+    if (panKey !== 'none') {
+      const cands = panKey === 'auto' ? [200, 100] : [+panKey];
+      pan = PANS[cands.find(h => rimTop - h >= boxTop + BOX_CLEAR) || cands[cands.length - 1]];
+      panNeed = Math.ceil(boxTop + BOX_CLEAR - (rimTop - pan.h));
+      panClash = panNeed > 0;
+      if (panClash) storeWarn.push(`${pan.h} mm pans would hit the boxes below by ${panNeed} mm. Raise the benchtop to at least ${TOP_Y + panNeed} mm` +
+        (boxKey === 'b80' ? ', use 60 L boxes' : '') + ', or leave the pans out.');
+      // Each pan needs a bay of BAY between hangers; keep room for a bearer beside each end hanger.
+      nPans = Math.max(0, Math.floor((clearW - 2 * (RT + 10) - HANGER_T) / (BAY + HANGER_T)));
+      const total = nPans * BAY + (nPans + 1) * HANGER_T;
+      hangerXs = [...Array(nPans + 1)].map((_, i) => -total / 2 + HANGER_T / 2 + i * (BAY + HANGER_T));
+    }
+    // With pans, each benchtop bearer sits beside a hanger (on the side away from the centre) so the hanger can be screwed to it.
+    const topBearerXs = nPans ? hangerXs.map(hx => hx + (hx < 0 ? -1 : 1) * (HANGER_T / 2 + RT / 2)) : evenXs();
+    bearers(benchUnder, 'Benchtop', V(0, 450, 0), 'bearer', topBearerXs);
+    bearers(lowTop, 'Shelf', V(0, 120, 0), 'shelfBearer', evenXs());
+
+    const hangerBottom = ledgeTop - ANG.t, hangerH = Math.ceil(benchUnder - hangerBottom), hangerLen = bearerLen;
+    if (nPans) {
+      const z1 = -(Z0 - RT), z2 = Z0 - RT;
+      hangerXs.forEach((hx, i) => {
+        register(box(hx - HANGER_T / 2, hangerBottom, z1, hx + HANGER_T / 2, benchUnder, z2, mats.hanger,
+          `Pan hanger – ${PLY} mm ply, ${hangerH} × ${hangerLen}, screwed to the bearer beside it`), V(0, 450, 0), 'pans');
+        for (const side of [-1, 1]) {
+          if ((side < 0 && i === 0) || (side > 0 && i === nPans)) continue;
+          const f = hx + side * HANGER_T / 2;
+          const g = new THREE.Group();
+          g.add(box(f, hangerBottom, z1, f + side * ANG.t, hangerBottom + ANG.up, z2, mats.alu, 'Runner – 20 × 12 aluminium angle'));
+          g.add(box(f, hangerBottom, z1, f + side * ANG.out, ledgeTop, z2, mats.alu, 'Runner – 20 × 12 aluminium angle; the pan rim slides on the 12 mm leg'));
+          register(g, V(0, 450, 0), 'pans');
+        }
+      });
+      for (let i = 0; i < nPans; i++) {
+        const x = (hangerXs[i] + hangerXs[i + 1]) / 2;
+        register(foodPan(pan, x, rimTop, panClash), V(0, 0, 650), 'pans');
+      }
+    }
 
     // ---- Benchtop and bottom shelf ----
     notchedSlab(X0, Z0, TOP_Y, TT, mats.top, `Benchtop – ${TOPS[topKey].label}, ${W}×${D}×${TT}, ${P}×${P} notch at each corner. Surface at ${TOP_Y} mm`, V(0, 1000, 0), 'top');
@@ -1804,6 +2078,10 @@
       `<div>Bench-height front/back rails: <b>${benchRail.h}×35</b> (≈${f1(benchRail.sag)} mm sag with 50 kg at mid-span).</div>` +
       `<div>Shelf front/back rails: <b>${lowRail.h}×35</b> (≈${f1(lowRail.sag)} mm long-term sag with 100 kg on the shelf).</div>` +
       warn.map(w => `<div class="warn">${w}</div>`).join('');
+    const fits = [];
+    if (bx) fits.push(`${nBoxes} × ${bx.label} boxes on the shelf (top at ${boxTop}).`);
+    if (pan) fits.push(`${nPans} × ${pan.h} mm food pans hanging on runners` + (panClash ? '.' : ` (pan bottoms at ${Math.round(rimTop - pan.h)}, ${Math.round(rimTop - pan.h - boxTop)} above the boxes).`));
+    document.getElementById('storage').innerHTML = fits.map(t => `<div>${t}</div>`).join('') + storeWarn.map(w => `<div class="warn">${w}</div>`).join('');
 
     // Lettered parts; the buy list refers to these letters.
     const sideCount = 2 * Object.keys(S).length;
@@ -1816,7 +2094,7 @@
     if (hasUpper) cutParts.push({ k: 'D', name: 'Upper front/back rails', sec: '70x35', qty: 2, len: W, mat: mats.long });
     cutParts.push(
       { k: 'E', name: 'Side rails', sec: '70x35', qty: sideCount, len: D, mat: mats.short },
-      { k: 'F', name: 'Benchtop bearers', sec: '70x35', qty: nBearers, len: bearerLen, mat: mats.bearer },
+      { k: 'F', name: 'Benchtop bearers', sec: '70x35', qty: topBearerXs.length, len: bearerLen, mat: mats.bearer },
       { k: 'G', name: 'Shelf bearers', sec: '70x35', qty: nBearers, len: bearerLen, mat: mats.bearer });
     const topPart = topKey === 'ply'
       ? { k: 'H', name: `Benchtop, 2 layers of ${PLY} mm ply glued together`, qty: 2, w: D, len: W, mat: mats.top }
@@ -1825,8 +2103,14 @@
       { k: 'J', name: `Bottom shelf, ${PLY} mm ply (may be 2 strips)`, qty: 1, w: D, len: W, mat: mats.shelf, splittable: true }
     ];
 
-    model = { W, D, H, TOP_Y, X0, Z0, L, S, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, cutParts, sheetParts, topPart, P };
+    const nHangers = nPans ? nPans + 1 : 0;
+    const perStrip = Math.floor((2400 + KERF) / (hangerLen + KERF));
+    const hangerPart = nHangers ? { k: 'K', name: `Pan hangers, ${PLY} mm ply`, qty: nHangers, w: hangerH, len: hangerLen, strips: Math.ceil(nHangers / perStrip), perStrip } : null;
+    const storage = { bx, nBoxes, pan, nPans, panClash, anglePieces: 2 * nPans, angleLen: hangerLen };
+
+    model = { W, D, H, TOP_Y, X0, Z0, L, S, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, nTopBearers: topBearerXs.length, cutParts, sheetParts, topPart, hangerPart, storage, P };
     renderBuyList(model);
+    renderSpec(model);
     applyVis();
   }
 
@@ -1837,17 +2121,27 @@
   document.getElementById('assemble').onclick = () => target = 0;
   document.getElementById('explodeBtn').onclick = () => target = 1;
 
-  const vis = { top: true, bearer: true, shelf: true, shelfBearer: true, bolt: true, upper: true, dims: true };
+  const vis = { top: true, bearer: true, shelf: true, shelfBearer: true, bolt: true, upper: true, dims: true, boxes: true, pans: true };
   function applyVis() {
     parts.forEach(p => p.obj.visible = vis[p.obj.userData.group] !== false);
   }
   const bind = (id, key) => document.getElementById(id).onchange = e => { vis[key] = e.target.checked; applyVis(); };
-  const buyEl = document.getElementById('buy');
-  document.getElementById('openBuy').onclick = () => { buyEl.hidden = false; };
-  document.getElementById('closeBuy').onclick = () => { buyEl.hidden = true; };
-  document.getElementById('printBuy').onclick = () => window.print();
+  const buyEl = document.getElementById('buy'), specEl = document.getElementById('spec');
+  // Show one sheet at a time; the open sheet is the one that prints.
+  function showSheet(el) {
+    for (const s of [buyEl, specEl]) { s.hidden = s !== el; s.classList.toggle('print', s === el); }
+  }
+  function hideSheet(el) { el.hidden = true; }
+  document.getElementById('openBuy').onclick = () => showSheet(buyEl);
+  document.getElementById('closeBuy').onclick = () => hideSheet(buyEl);
+  document.getElementById('printBuy').onclick = () => { showSheet(buyEl); window.print(); };
+  document.getElementById('openSpec').onclick = () => showSheet(specEl);
+  document.getElementById('closeSpec').onclick = () => hideSheet(specEl);
+  document.getElementById('printSpec').onclick = () => { showSheet(specEl); window.print(); };
   document.getElementById('plyMat').onchange = () => renderBuyList(model);
-  document.getElementById('postMat').onchange = document.getElementById('topMat').onchange = () => build();
+  document.getElementById('postMat').onchange = document.getElementById('topMat').onchange =
+    document.getElementById('boxMat').onchange = document.getElementById('panMat').onchange = () => build();
+  bind('showBoxes', 'boxes'); bind('showPans', 'pans');
   bind('showTop', 'top'); bind('showBearers', 'bearer'); bind('showShelf', 'shelf');
   bind('showShelfBearers', 'shelfBearer'); bind('showBolts', 'bolt'); bind('showUpper', 'upper');
   document.getElementById('showDims').onchange = e => { vis.dims = e.target.checked; };

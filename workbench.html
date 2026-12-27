@@ -30,6 +30,26 @@
   .inp input { width: 80px; box-sizing: border-box; background: #0d1117; color: #e6e6e6; border: 1px solid #444c56; border-radius: 4px; padding: 2px 5px; font: inherit; text-align: right; }
   .warn { color: #f0883e; font-size: 11.5px; margin-top: 4px; }
   #summary div { margin: 2px 0; }
+  select { background: #0d1117; color: #e6e6e6; border: 1px solid #444c56; border-radius: 4px; padding: 2px 4px; font: inherit; width: 100%; }
+  #buy { position: absolute; top: 10px; right: 10px; bottom: 10px; width: min(860px, calc(100% - 300px)); overflow: auto; background: rgba(20,23,27,.97); border: 1px solid #3a3f46; border-radius: 8px; padding: 12px 16px; box-sizing: border-box; }
+  #buy[hidden] { display: none; }
+  .buyhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+  #buy h3 { font-size: 13px; margin: 14px 0 4px; color: #9fb3c8; }
+  table.buy { font-size: 12.5px; }
+  table.buy th { text-align: left; font-weight: 600; color: #9fb3c8; padding: 3px; border-bottom: 1px solid #444c56; }
+  table.buy td { padding: 4px 3px; }
+  table.buy tfoot td { border-top: 1px solid #444c56; font-size: 13px; }
+  #buy a { color: #79c0ff; }
+  .warnrow td { color: #f0883e; }
+  @media print {
+    #view, #panel, #hint, #tip, .buyhead .btns { display: none !important; }
+    html, body { overflow: visible; height: auto; background: #fff; color: #000; }
+    #buy { position: static; width: auto; border: 0; background: #fff; color: #000; padding: 0; overflow: visible; }
+    #buy[hidden] { display: block !important; }
+    #buy a { color: #000; }
+    .muted, table.buy th, #buy h3 { color: #333; }
+    table.buy td, table.buy th { border-color: #999; }
+  }
 </style>
 <div id="panel">
   <h1>Workbench frame</h1>
@@ -38,7 +58,7 @@
   <div class="inp">
     <label for="inW">Overall width</label><input id="inW" type="number" step="10" min="1200" max="3600" value="2400">
     <label for="inD">Overall depth</label><input id="inD" type="number" step="10" min="450" max="900" value="650">
-    <label for="inH">Post height</label><input id="inH" type="number" step="10" min="750" max="3000" value="2500">
+    <label for="inH">Post height</label><input id="inH" type="number" step="10" min="750" max="3000" value="2400">
     <label for="inT">Benchtop height</label><input id="inT" type="number" step="10" min="750" max="1050" value="900">
   </div>
   <div id="summary" class="muted" style="margin-top:6px"></div>
@@ -64,11 +84,36 @@
     <button data-view="joint">Joint close-up</button>
   </div>
 
+  <h2>Buy at Bunnings</h2>
+  <div class="inp" style="grid-template-columns: 52px 1fr;">
+    <label for="postMat">Posts</label>
+    <select id="postMat">
+      <option value="cypress" selected>Cypress (untreated, durable)</option>
+      <option value="h4">H4 treated pine</option>
+      <option value="merbau">Merbau glulam</option>
+      <option value="sgum">Spotted gum glulam</option>
+    </select>
+    <label for="plyMat">Ply</label>
+    <select id="plyMat">
+      <option value="cd" selected>17 mm structural CD</option>
+      <option value="f14">17 mm F14 formwork</option>
+    </select>
+  </div>
+  <div style="margin-top:6px">Estimated total: <b id="buyTotal"></b></div>
+  <div class="btns" style="margin-top:6px"><button id="openBuy">Open buy &amp; cut list</button></div>
+
   <h2>Cut list</h2>
   <table id="cutlist"></table>
   <div class="muted" style="margin-top:6px">Housings are 35 mm deep, so every rail is flush with the posts. Front/back and side housings on a post are always at least 50 mm apart. 140 mm rails get two bolts at each end. Sag figures assume MGP10 pine and the rail working alone, with no help from the top. Use them to compare options, not as a design check.</div>
 </div>
 <div id="tip"></div>
+<div id="buy" hidden>
+  <div class="buyhead">
+    <h2 style="margin:0">Workbench – buy &amp; cut list (Bunnings)</h2>
+    <div class="btns"><button id="printBuy">Print</button><button id="closeBuy">Close</button></div>
+  </div>
+  <div id="buyBody"></div>
+</div>
 <div id="hint">Drag to orbit · right-drag to pan · scroll to zoom · hover a part for details</div>
 
 <script>/**
@@ -1185,14 +1230,14 @@
   // All dimensions in mm. Y is up, X runs along the bench width, +Z is the front.
   const P = 90;            // post section
   const RT = 35;           // rail thickness; housings are this deep, so rails sit flush
-  const TT = 36, PLY = 18; // benchtop and shelf thickness
+  const TT = 34, PLY = 17; // benchtop = 2 layers of 17 mm ply; shelf = 1 layer
   const GAP = 50;          // minimum solid post between two housings
   const LOW_Y = 50;        // floor to underside of the low front/back rails
   const UPPER_DROP = 70;   // solid post left above the upper front/back rails
   const E = 10000;         // MGP10 stiffness, MPa
   const SAG_LIMIT = 5;     // mm
   const RAIL_SIZES = [70, 140];
-  const params = { W: 2400, D: 650, H: 2500, TOP_Y: 900 };
+  const params = { W: 2400, D: 650, H: 2400, TOP_Y: 900 };
 
   // 50 kg leaning on the middle of one bench-height rail.
   const pointSag = (L, I) => 490 * L ** 3 / (48 * E * I);
@@ -1328,7 +1373,7 @@
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
   // ---- Bolts ----
-  const boltR = 6, boltLen = RT + (P - RT) + 20;   // through rail and post, plus washer and nut
+  const boltR = 6, boltLen = 120;   // 35 rail + 55 post + washer and nut, next stock length up
   function bolt(axis, sign, x, y, z, railDir, group) {
     const g = new THREE.Group();
     const shank = new THREE.Mesh(new THREE.CylinderGeometry(boltR, boltR, boltLen, 16), mats.bolt);
@@ -1338,7 +1383,7 @@
     washer.position.y = -(boltLen - 17);
     const nut = new THREE.Mesh(new THREE.CylinderGeometry(10, 10, 10, 6), mats.bolt);
     nut.position.y = -(boltLen - 9);
-    [shank, head, washer, nut].forEach(m => { m.castShadow = true; m.userData.info = `M12 carriage bolt, ${boltLen} mm, with nut and washer`; pickables.push(m); g.add(m); });
+    [shank, head, washer, nut].forEach(m => { m.castShadow = true; m.userData.info = `M12 cup head bolt, ${boltLen} mm, with nut and washer`; pickables.push(m); g.add(m); });
     if (axis === 'z') g.rotation.x = sign * Math.PI / 2;
     else g.rotation.z = -sign * Math.PI / 2;
     g.position.set(x, y, z);
@@ -1363,6 +1408,237 @@
     addEdges(m);
     pickables.push(m);
     return register(m, dir, group);
+  }
+
+  // ---- Bunnings buy & cut list. Prices from bunnings.com.au, 27 Dec 2026 (per-metre price × length). ----
+  const BUN = 'https://www.bunnings.com.au/';
+  const dash = L => L.toFixed(1).replace('.', '-');
+  const KERF = 4;
+  const STOCK = {
+    '70x35':  { title: '70 × 35 mm MGP10 untreated pine', perM: 3.79,
+      items: [[2.4, 8030010], [2.7, 8030011], [3.0, 8030012], [3.6, 8030014], [4.2, 8030016], [4.8, 8030018], [5.4, 8030020], [6.0, 8030022]],
+      url: (L, id) => `${BUN}70-x-35mm-framing-mgp10-untreated-pine-${dash(L)}m_p${id}` },
+    '140x35': { title: '140 × 35 mm MGP10 untreated pine', perM: 8.66,
+      items: [[2.4, 8030769], [3.0, 8030771], [3.6, 8030773], [4.2, 8030775], [4.8, 8030777], [5.4, 8030779], [6.0, 8030781]],
+      url: (L, id) => `${BUN}140-x-35mm-framing-mgp10-untreated-pine-${dash(L)}m_p${id}` },
+    '90x45':  { title: '90 × 45 mm MGP10 untreated pine', perM: 5.12,
+      items: [[2.4, 8030079], [2.7, 8030080], [3.0, 8030081], [3.6, 8030083], [4.2, 8030085], [4.8, 8030087], [5.4, 8030089], [6.0, 8030091]],
+      url: (L, id) => `${BUN}90-x-45mm-framing-mgp10-untreated-pine-${dash(L)}m_p${id}` },
+    'cypress': { title: '90 × 90 mm F7 cypress post, dressed (untreated, naturally durable)', perM: 23.11,
+      items: [[1.8, 8032627], [2.1, 8032628], [2.4, 8032629], [2.7, 8032630], [3.0, 8032631], [3.6, 8032632]],
+      url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-post-f7-cypress-dar${L === 1.8 ? '-1-8m' : ''}_p${id}` },
+    'h4': { title: '90 × 90 mm F7 H4 CCA-treated pine post', perM: 27.50,
+      items: [[2.4, 8422817], [2.7, 8422819], [3.0, 8422820], [3.6, 8422821], [4.8, 8422861], [5.4, 8422862], [6.0, 8422863]],
+      url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-post-f7-h4-treated-pine-premium-kd${L === 2.4 ? '-2-4m' : ''}_p${id}` },
+    // Pre-glued laminated (glulam) hardwood posts: special order, priced per length.
+    'merbau': { title: '90 × 90 mm GL17 merbau laminated post, dressed (special order)', perM: 46.48,
+      items: [[4.8, '0047228'], [5.4, '0047229', 251]],
+      url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-post-gl17-merbau-laminated-dar_p${id}` },
+    'sgum': { title: '90 × 90 mm GL18 spotted gum laminated post (special order)', perM: 100,
+      items: [[2.7, '0064521', 177], [4.8, '0064525', 483], [5.4, '0064526', 541]],
+      url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-gl18-spotted-gum-fj-select-grade-laminated-post_p${id}` }
+  };
+  const itemPrice = (stock, Lm) => {
+    const it = stock.items.find(i => i[0] === Lm);
+    return it && it[2] != null ? it[2] : Math.round(stock.perM * Lm * 100) / 100;
+  };
+  const POSTS = {
+    cypress: { stock: 'cypress', perPost: 1, label: 'Solid cypress (untreated, naturally durable)' },
+    h4:      { stock: 'h4', perPost: 1, label: 'Solid H4 CCA-treated pine' },
+    merbau:  { stock: 'merbau', perPost: 1, label: 'Merbau glulam (pre-glued hardwood, special order)' },
+    sgum:    { stock: 'sgum', perPost: 1, label: 'Spotted gum glulam (pre-glued hardwood, special order)' }
+  };
+  const PLYS = {
+    cd:  { title: 'STRUCTAply 2400 × 1200 × 17 mm structural CD-grade plywood', price: 100.50, url: BUN + 'structaply-2400-x-1200-x-17mm-structural-cd-grade-plywood_p0340166' },
+    f14: { title: 'STRUCTAply 2400 × 1200 × 17 mm F14 formwork plywood', price: 85.00, url: BUN + 'structaply-2400-x-1200-x-17mm-f14-plywood-formwork_p0390072' }
+  };
+  const HW = {
+    bolts:   { title: 'ZENITH M12 × 120 mm hot-dip galvanised cup head bolts & nuts – 12 pack', price: 22.45, per: 12, url: BUN + 'zenith-m12-x-120mm-hot-dip-galvanised-cup-head-bolts-and-nuts-12-pack_p2260520' },
+    washers: { title: 'ZENITH M12 hot-dip galvanised flat washers – each', price: 0.33, per: 1, url: BUN + 'zenith-m12-hot-dip-galvanised-flat-round-washers-each_p2442088' },
+    s100:    { title: 'Titan 14G × 100 mm CL3 galvanised batten screws – 100 pack', price: 22.95, per: 100, url: BUN + 'titan-14g-x-100mm-cl3-gal-bugle-batten-screw-100-pack_p0579091' },
+    s75:     { title: 'Titan 14G × 75 mm CL3 galvanised batten screws – 100 pack', price: 19.95, per: 100, url: BUN + 'titan-14g-x-75mm-cl3-gal-bugle-batten-screw-100-pack_p0579092' },
+    glue:    { title: 'Selleys Aquadhere Exterior PVA wood glue – 250 mL', price: 16.05, per: 1, url: BUN + 'selleys-250ml-aquadhere-pva-wood-glue-exterior-adhesive-250ml_p1710228' }
+  };
+  const money = v => '$' + v.toFixed(2);
+
+  // Cut pieces from stock lengths. Each new board uses the length with the lowest price per mm
+  // of timber actually used when filled largest-piece-first; near-ties go to the shorter board.
+  function packBoards(pieces, stock) {
+    let rem = pieces.slice().sort((a, b) => b.len - a.len);
+    const boards = [];
+    while (rem.length) {
+      let best = null;
+      for (const [Lm, id] of stock.items) {
+        const L = Math.round(Lm * 1000);
+        if (L < rem[0].len) continue;
+        // Every piece is followed by a saw cut, unless it runs exactly to the end of the board.
+        // `used` therefore includes the kerf that separates the last piece from the offcut.
+        let used = 0; const take = [], left = [];
+        for (const p of rem) {
+          if (used + p.len <= L) { used = Math.min(L, used + p.len + KERF); take.push(p); } else left.push(p);
+        }
+        const score = itemPrice(stock, Lm) / used;
+        if (!best || score < best.score * 0.99) best = { Lm, id, L, take, left, used, score };
+      }
+      if (!best) { boards.push({ tooLong: rem[0] }); rem = rem.slice(1); continue; }
+      boards.push(best);
+      rem = best.left;
+    }
+    return boards;
+  }
+  function groupBoards(boards, stock) {
+    const groups = new Map();
+    for (const b of boards) {
+      if (b.tooLong) { groups.set('x' + groups.size, { tooLong: b.tooLong, qty: 1 }); continue; }
+      const counts = {};
+      b.take.forEach(p => { const k = `${p.k} ${p.len}`; counts[k] = (counts[k] || 0) + 1; });
+      const cuts = Object.entries(counts).map(([k, n]) => n > 1 ? `${k} ×${n}` : k).join(' · ');
+      const key = b.L + '|' + cuts;
+      const g = groups.get(key) || { stock, Lm: b.Lm, id: b.id, price: itemPrice(stock, b.Lm), cuts, offcut: b.L - b.used, qty: 0 };
+      g.qty++;
+      groups.set(key, g);
+    }
+    return [...groups.values()];
+  }
+  function timberCost(groups) {
+    return groups.reduce((s, g) => s + (g.tooLong ? 0 : g.qty * g.price), 0);
+  }
+
+  // Rip plywood strips (2400 long) from 1200-wide sheets. Benchtop layers must be one piece;
+  // the shelf may be made from narrower strips that add up to its depth.
+  function planSheets(W, D, sheetParts) {
+    const SL = 2400, SW = 1200, MIN = 60;
+    if (W > SL) {
+      // Longer than a sheet: each layer is one or more full 2400 pieces plus a shorter piece.
+      // Pack those lengths into 2400-long strips, then pack the strips across sheets.
+      const lens = [];
+      const nFull = Math.floor(W / SL), r = W - nFull * SL;
+      for (const p of sheetParts) for (let i = 0; i < p.qty; i++) {
+        for (let j = 0; j < nFull; j++) lens.push({ k: p.k, len: SL });
+        if (r) lens.push({ k: p.k, len: r });
+      }
+      lens.sort((a, b) => b.len - a.len);
+      const strips = [];
+      for (const p of lens) {
+        let s = strips.find(s => s.used + (s.cuts.length ? KERF : 0) + p.len <= SL);
+        if (!s) { s = { used: 0, cuts: [] }; strips.push(s); }
+        s.used += (s.cuts.length ? KERF : 0) + p.len;
+        s.cuts.push(`${p.k} ${p.len}`);
+      }
+      const perSheet = Math.floor((SW + KERF) / (D + KERF));
+      const sheets = [];
+      for (let i = 0; i < strips.length; i += perSheet) {
+        const group = strips.slice(i, i + perSheet);
+        sheets.push({
+          rips: group.map(s => `[${s.cuts.join(' + ')}]`),
+          left: SW - group.length * (D + KERF),
+          ripWidth: D
+        });
+      }
+      return { sheets, segs: 1, segLen: W, long: true };
+    }
+    const segs = 1, segLen = W;
+    const sheets = [];
+    const place = (w, label) => {
+      let s = sheets.find(s => s.left >= w);
+      if (!s) { s = { left: SW, rips: [] }; sheets.push(s); }
+      s.rips.push(`${label} ${w}`);
+      s.left -= w + KERF;
+    };
+    for (let seg = 0; seg < segs; seg++) {
+      sheetParts.filter(p => !p.splittable).forEach(p => { for (let i = 0; i < p.qty; i++) place(p.w, p.k); });
+      sheetParts.filter(p => p.splittable).forEach(p => {
+        let need = p.w;
+        while (need > 0) {
+          const s = sheets.filter(s => s.left >= MIN).sort((a, b) => b.left - a.left)[0];
+          if (!s || s.left >= need) { place(need, p.k); need = 0; }
+          else { const w = s.left; s.rips.push(`${p.k} ${w}`); s.left = -KERF; need -= w; }
+        }
+      });
+    }
+    return { sheets, segs, segLen };
+  }
+
+  function buyPlan(m, postKey, plyKey) {
+    const post = POSTS[postKey];
+    const bySec = {};
+    for (const p of m.cutParts) {
+      const isPost = p.sec === '90x90';
+      const sec = isPost ? post.stock : p.sec;
+      const n = isPost ? p.qty * post.perPost : p.qty;
+      for (let i = 0; i < n; i++) (bySec[sec] = bySec[sec] || []).push({ k: isPost && post.perPost > 1 ? `${p.k}½` : p.k, len: p.len });
+    }
+    const timber = Object.entries(bySec).map(([sec, pieces]) => groupBoards(packBoards(pieces, STOCK[sec]), STOCK[sec])).flat();
+    const sheet = planSheets(m.W, m.D, m.sheetParts);
+    const ply = PLYS[plyKey];
+    const bearerScrews = 4 * 2 * m.nBearers;
+    const topScrews = 2 * (2 * Math.ceil(m.W / 250) + 3 * m.nBearers);
+    const hw = [
+      { ...HW.bolts, qty: Math.ceil(m.boltCount / 12), note: `${m.boltCount} needed` },
+      { ...HW.washers, qty: m.boltCount, note: 'one under each nut' },
+      { ...HW.s100, qty: Math.ceil(bearerScrews / 100), note: `~${bearerScrews}: 2 through the rail into each bearer end` },
+      { ...HW.s75, qty: Math.ceil(topScrews / 100), note: `~${topScrews}: benchtop and shelf into rails and bearers` },
+      { ...HW.glue, qty: 2, note: 'gluing the two benchtop layers together; buy a bigger bottle if one is offered' }
+    ];
+    const timberTotal = timberCost(timber);
+    const plyTotal = sheet.sheets.length * ply.price;
+    const hwTotal = hw.reduce((s, h) => s + h.qty * h.price, 0);
+    return { timber, sheet, ply, hw, timberTotal, plyTotal, hwTotal, total: timberTotal + plyTotal + hwTotal };
+  }
+
+  function renderBuyList(m) {
+    const postKey = document.getElementById('postMat').value, plyKey = document.getElementById('plyMat').value;
+    const plan = buyPlan(m, postKey, plyKey);
+    const rows = [];
+    let n = 1;
+    for (const g of plan.timber) {
+      if (g.tooLong) { rows.push(`<tr class="warnrow"><td>${n++}</td><td colspan="5">Piece ${g.tooLong.k} (${g.tooLong.len} mm) is longer than any stock length. Join it over a post or special-order longer timber.</td></tr>`); continue; }
+      const price = g.price;
+      rows.push(`<tr><td>${n++}</td><td><a href="${g.stock.url(g.Lm, g.id)}" target="_blank" rel="noopener">${g.stock.title} – ${g.Lm.toFixed(1)} m</a></td>` +
+        `<td class="n">${g.qty}</td><td>${g.cuts}</td><td class="n">${g.offcut}</td><td class="n">${money(g.qty * price)}</td></tr>`);
+    }
+    const sh = plan.sheet;
+    sh.sheets.forEach((s, i) => {
+      rows.push(`<tr><td>${n++}</td><td><a href="${plan.ply.url}" target="_blank" rel="noopener">${plan.ply.title}</a></td>` +
+        `<td class="n">1</td><td>` + (sh.long
+          ? `Rip ${s.rips.length} strip${s.rips.length > 1 ? 's' : ''} ${s.ripWidth} wide, then cut lengths: ${s.rips.join(' ')}. Stagger the joins in the two benchtop layers.`
+          : `Rip lengthways: ${s.rips.join(' · ')}`) + `</td>` +
+        `<td class="n">${Math.max(0, s.left)} wide</td><td class="n">${money(plan.ply.price)}</td></tr>`);
+    });
+    for (const h of plan.hw) rows.push(`<tr><td>${n++}</td><td><a href="${h.url}" target="_blank" rel="noopener">${h.title}</a></td><td class="n">${h.qty}</td><td class="muted">${h.note}</td><td></td><td class="n">${money(h.qty * h.price)}</td></tr>`);
+
+    // Cost comparison for the alternatives, at the current size.
+    const alt = [];
+    const cur = plan.total;
+    for (const k in POSTS) if (k !== postKey) {
+      const d = buyPlan(m, k, plyKey).total - cur;
+      alt.push(`Posts – ${POSTS[k].label}: <b>${d > 0 ? '+' : '−'}${money(Math.abs(d))}</b>`);
+    }
+    for (const k in PLYS) if (k !== plyKey) {
+      const d = buyPlan(m, postKey, k).total - cur;
+      alt.push(`Plywood – ${PLYS[k].title}: <b>${d > 0 ? '+' : '−'}${money(Math.abs(d))}</b>`);
+    }
+    // Shorter posts that match a stock length exactly (up to 150 mm lower).
+    const postStock = STOCK[POSTS[postKey].stock];
+    for (const [Lm] of postStock.items) {
+      const Lmm = Math.round(Lm * 1000);
+      if (Lmm >= m.H || Lmm < m.H - 150 || Lmm < m.TOP_Y) continue;
+      const m2 = { ...m, cutParts: m.cutParts.map(p => p.sec === '90x90' ? { ...p, len: Lmm } : p) };
+      const d = buyPlan(m2, postKey, plyKey).total - cur;
+      if (d < 0) alt.push(`Post height ${Lmm} instead of ${m.H} (uses the ${Lm.toFixed(1)} m length with no offcut): <b>−${money(-d)}</b>`);
+    }
+
+    const keyRows = m.cutParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>${p.sec.replace('x', '×')}</td><td class="n">${p.qty}</td><td class="n">${p.len}</td></tr>`).join('') +
+      m.sheetParts.map(p => `<tr><td><b>${p.k}</b></td><td>${p.name}</td><td>ply</td><td class="n">${p.qty}</td><td class="n">${p.len} × ${p.w}</td></tr>`).join('');
+
+    document.getElementById('buyBody').innerHTML =
+      `<p class="muted">Workbench ${m.W} W × ${m.D} D × ${m.H} H, benchtop at ${m.TOP_Y}. Posts: ${POSTS[postKey].label}. Lengths in mm. Each cut allows ${KERF} mm for the saw blade, including the cut that separates the last piece from the offcut. An offcut of 0 means the piece uses the whole board as bought, so check the board is at least that long with square, undamaged ends. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
+      `<table class="buy"><thead><tr><th>#</th><th>Buy at Bunnings</th><th class="n">Qty</th><th>Cut each into (part, length)</th><th class="n">Offcut</th><th class="n">≈ Cost</th></tr></thead><tbody>${rows.join('')}</tbody>` +
+      `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}, hardware ${money(plan.hwTotal)})</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
+      (postKey === 'merbau' || postKey === 'sgum' ? `<p class="muted">Hardwood glulam posts are special order and much harder to cut housings into by hand than pine or cypress.</p>` : '') +
+      `<h3>Parts key</h3><table class="buy"><thead><tr><th>Part</th><th>What</th><th>Section</th><th class="n">Qty</th><th class="n">Length</th></tr></thead><tbody>${keyRows}</tbody></table>` +
+      `<h3>Cost of the alternatives (change from this list)</h3><ul>${alt.map(a => `<li>${a}</li>`).join('')}</ul>`;
+    document.getElementById('buyTotal').textContent = money(plan.total);
   }
 
   const person = new THREE.Group();
@@ -1479,23 +1755,31 @@
       `<div>Shelf front/back rails: <b>${lowRail.h}×35</b> (≈${f1(lowRail.sag)} mm long-term sag with 100 kg on the shelf).</div>` +
       warn.map(w => `<div class="warn">${w}</div>`).join('');
 
+    // Lettered parts; the buy list refers to these letters.
     const sideCount = 2 * Object.keys(S).length;
-    const rows = [[mats.post, 'Posts 90×90', 4, H]];
-    Object.keys(railRows).map(Number).sort((a, b) => b - a)
-      .forEach(h => rows.push([h > 70 ? mats.deep : mats.long, `Front/back rails ${h}×35`, railRows[h], W]));
-    rows.push([mats.short, 'Side rails 70×35', sideCount, D]);
-    rows.push([mats.bearer, 'Benchtop bearers 70×35', nBearers, bearerLen]);
-    rows.push([mats.bearer, 'Shelf bearers 70×35', nBearers, bearerLen]);
-    rows.push([mats.top, `Benchtop ${TT} thick`, 1, `${W}×${D}`]);
-    rows.push([mats.shelf, `Shelf plywood ${PLY} thick`, 1, `${W}×${D}`]);
-    rows.push([mats.bolt, `M12×${boltLen} carriage bolts`, boltCount, '']);
-    const m70 = ((railRows[70] || 0) * W + sideCount * D + 2 * nBearers * bearerLen) / 1000;
-    const m140 = ((railRows[140] || 0) * W) / 1000;
-    document.getElementById('cutlist').innerHTML = rows.map(([m, name, q, l]) =>
-      `<tr><td><span class="sw" style="background:#${m.color.getHexString()}"></span>${name}</td><td class="n">${q}×</td><td class="n">${l}</td></tr>`).join('') +
-      `<tr><td colspan="3" class="muted">Before waste: 70×35 ≈ ${m70.toFixed(1)} m` + (m140 ? `, 140×35 ≈ ${m140.toFixed(1)} m` : '') + `, 90×90 ≈ ${(4 * H / 1000).toFixed(1)} m</td></tr>`;
+    const sec = h => `${h}x35`;
+    const cutParts = [
+      { k: 'A', name: 'Posts', sec: '90x90', qty: 4, len: H, mat: mats.post },
+      { k: 'B', name: 'Bench-height front/back rails', sec: sec(L.bench.h), qty: 2, len: W, mat: L.bench.h > 70 ? mats.deep : mats.long },
+      { k: 'C', name: 'Shelf front/back rails', sec: sec(L.low.h), qty: 2, len: W, mat: L.low.h > 70 ? mats.deep : mats.long }
+    ];
+    if (hasUpper) cutParts.push({ k: 'D', name: 'Upper front/back rails', sec: '70x35', qty: 2, len: W, mat: mats.long });
+    cutParts.push(
+      { k: 'E', name: 'Side rails', sec: '70x35', qty: sideCount, len: D, mat: mats.short },
+      { k: 'F', name: 'Benchtop bearers', sec: '70x35', qty: nBearers, len: bearerLen, mat: mats.bearer },
+      { k: 'G', name: 'Shelf bearers', sec: '70x35', qty: nBearers, len: bearerLen, mat: mats.bearer });
+    const sheetParts = [
+      { k: 'H', name: `Benchtop, 2 layers of ${PLY} mm ply glued together`, qty: 2, w: D, len: W, mat: mats.top },
+      { k: 'J', name: `Bottom shelf, ${PLY} mm ply (may be 2 strips)`, qty: 1, w: D, len: W, mat: mats.shelf, splittable: true }
+    ];
+    const secLabel = s => s.replace('x', '×');
+    document.getElementById('cutlist').innerHTML =
+      cutParts.map(p => `<tr><td><span class="sw" style="background:#${p.mat.color.getHexString()}"></span><b>${p.k}</b> ${p.name} ${secLabel(p.sec)}</td><td class="n">${p.qty}×</td><td class="n">${p.len}</td></tr>`).join('') +
+      sheetParts.map(p => `<tr><td><span class="sw" style="background:#${p.mat.color.getHexString()}"></span><b>${p.k}</b> ${p.name}</td><td class="n">${p.qty}×</td><td class="n">${p.len}×${p.w}</td></tr>`).join('') +
+      `<tr><td><span class="sw" style="background:#${mats.bolt.color.getHexString()}"></span>M12×${boltLen} cup head bolts</td><td class="n">${boltCount}×</td><td class="n"></td></tr>`;
 
-    model = { W, D, H, TOP_Y, X0, Z0, L, S, shelfTop, clear, benchRail, lowRail, boltCount, nBearers };
+    model = { W, D, H, TOP_Y, X0, Z0, L, S, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, cutParts, sheetParts };
+    renderBuyList(model);
     applyVis();
   }
 
@@ -1511,6 +1795,11 @@
     parts.forEach(p => p.obj.visible = vis[p.obj.userData.group] !== false);
   }
   const bind = (id, key) => document.getElementById(id).onchange = e => { vis[key] = e.target.checked; applyVis(); };
+  const buyEl = document.getElementById('buy');
+  document.getElementById('openBuy').onclick = () => { buyEl.hidden = false; };
+  document.getElementById('closeBuy').onclick = () => { buyEl.hidden = true; };
+  document.getElementById('printBuy').onclick = () => window.print();
+  document.getElementById('postMat').onchange = document.getElementById('plyMat').onchange = () => renderBuyList(model);
   bind('showTop', 'top'); bind('showBearers', 'bearer'); bind('showShelf', 'shelf');
   bind('showShelfBearers', 'shelfBearer'); bind('showBolts', 'bolt'); bind('showUpper', 'upper');
   document.getElementById('showDims').onchange = e => { vis.dims = e.target.checked; };

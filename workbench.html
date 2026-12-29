@@ -64,9 +64,9 @@
 
   <h2>Size (mm)</h2>
   <div class="inp">
-    <label for="inB" title="Clear width between posts.">Bench width (inside)</label><input id="inB" type="number" step="10" min="1000" max="3400" value="1880">
+    <label for="inW" title="End to end, including both posts.">Bench width (overall)</label><input id="inW" type="number" min="1176" max="3580" value="1800">
     <label for="inD">Overall depth</label><input id="inD" type="number" step="10" min="450" max="900" value="650">
-    <label for="inT">Benchtop height</label><input id="inT" type="number" step="10" min="750" max="1100" value="1000">
+    <label for="inT">Benchtop height</label><input id="inT" type="number" min="750" max="1100" value="935">
   </div>
   <div id="summary" class="muted" style="margin-top:6px"></div>
   <div class="btns" style="margin-top:6px"><button id="resetAll" title="Settings are saved in this browser. This clears them.">Reset to defaults</button></div>
@@ -173,7 +173,8 @@
   const E = 10000;         // MGP10 stiffness, MPa
   const SAG_LIMIT = 5;     // mm
   const RAIL_SIZES = [70, 140];
-  const params = { B: 1880, D: 650, TOP_Y: 1000 };
+  const inputs = { W: 'inW', D: 'inD', TOP_Y: 'inT' };
+  const params = Object.fromEntries(Object.entries(inputs).map(([k, id]) => [k, Number(document.getElementById(id).defaultValue)]));
 
   // 50 kg leaning on the middle of one bench-height rail.
   const pointSag = (L, I) => 490 * L ** 3 / (48 * E * I);
@@ -533,7 +534,7 @@
     if (topKey !== 'ply') notes.push(`${TOPS[topKey].label}: this is made for indoor kitchens. Before fitting it, seal every face, including the underside, edges and end grain, so it takes up moisture evenly. Solid timber grows and shrinks across its width, so screw it down through oversized holes, or with tabletop fasteners, rather than gluing it.`);
 
     document.getElementById('buyBody').innerHTML =
-      `<p class="muted">Bench ${m.W} wide (${m.B} clear between posts) × ${m.D} deep × ${m.TOP_Y} high. Main posts finish at ${m.H}, under the ${TOPS[topKey].thick} mm benchtop. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}. Lengths in mm. Allow ${KERF} mm for the saw blade. Check actual stock lengths and ends before cutting. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
+      `<p class="muted">Bench ${m.W} wide (${m.clearW} clear between posts) × ${m.D} deep × ${m.TOP_Y} high. Main posts finish at ${m.H}, under the ${TOPS[topKey].thick} mm benchtop. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}. Lengths in mm. Allow ${KERF} mm for the saw blade. Check actual stock lengths and ends before cutting. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
       `<table class="buy"><thead><tr><th>#</th><th>Buy at Bunnings</th><th class="n">Qty</th><th>Cut each into (part, length)</th><th class="n">Offcut</th><th class="n">≈ Cost</th></tr></thead><tbody>${rows.join('')}</tbody>` +
       `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}` + (plan.panel ? `, benchtop ${money(plan.topTotal)}` : '') + `, hardware ${money(plan.hwTotal)}` + (plan.store.length ? `, storage ${money(plan.storeTotal)} excluding pans` : '') + `)</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
       notes.map(t => `<p class="muted">${t}</p>`).join('') +
@@ -717,10 +718,10 @@
     const postKey = document.getElementById('postMat').value, topKey = document.getElementById('topMat').value;
     P = POSTS[postKey].size;
     TT = TOPS[topKey].thick;
-    const { B, D, TOP_Y } = params, H = TOP_Y - TT;
-    const W = B + 2 * P, X0 = W / 2, Z0 = D / 2;
-    const benchRail = railFor(B, pointSag);
-    const lowRail = { h: 70, sag: shelfSag(B / 2, RT * 70 ** 3 / 12) };
+    const { W, D, TOP_Y } = params, H = TOP_Y - TT;
+    const clearW = W - 2 * P, X0 = W / 2, Z0 = D / 2;
+    const benchRail = railFor(clearW, pointSag);
+    const lowRail = { h: 70, sag: shelfSag(clearW / 2, RT * 70 ** 3 / 12) };
 
     // Front/back ("long") rails and side ("short") rails at each level: { y: underside, h: height }.
     const L = { low: { y: LOW_Y, h: lowRail.h }, bench: { y: H - benchRail.h, h: benchRail.h } };
@@ -780,9 +781,9 @@
     }
 
     // ---- Bearers: 70×35 between front and back rails, flush with the rail tops ----
-    const bearerLen = D - 2 * RT, nBearers = 2 * Math.ceil(B / 1200) + 1;
+    const bearerLen = D - 2 * RT, nBearers = 2 * Math.ceil(clearW / 1200) + 1;
     const shelfBearerXs = () => {
-      const x1 = B / 2 - RT / 2;
+      const x1 = clearW / 2 - RT / 2;
       return Array.from({ length: nBearers }, (_, i) => x1 * (2 * i / (nBearers - 1) - 1));
     };
     function bearers(yTop, what, dir, group, xs) {
@@ -795,7 +796,7 @@
 
     // ---- Storage: large boxes on the shelf, food pans hanging above them ----
     const boxKey = document.getElementById('boxMat').value, panKey = document.getElementById('panMat').value;
-    const bx = BOXES[boxKey], clearW = B, railBottom = L.bench.y;
+    const bx = BOXES[boxKey], railBottom = L.bench.y;
     const storeWarn = [];
     let nBoxes = 0, boxTop = shelfTop;
     if (bx) {
@@ -862,7 +863,7 @@
     // ---- Dimensions ----
     const clear = L.bench.y - shelfTop;
     dim(V(-X0, 0, Z0), V(X0, 0, Z0), V(0, 0, 520), `${W} overall`);
-    dim(V(-X0 + P, H, Z0), V(X0 - P, H, Z0), V(0, 200, 0), `${B} between posts`);
+    dim(V(-X0 + P, H, Z0), V(X0 - P, H, Z0), V(0, 200, 0), `${clearW} between posts`);
     dim(V(X0, 0, -Z0), V(X0, 0, Z0), V(380, 0, 0), `${D}`);
     dim(V(-X0, 0, -Z0), V(-X0, H, -Z0), V(-380, 0, 0), `${H}`);
     dim(V(X0, 0, Z0), V(X0, TOP_Y, Z0), V(0, 0, 260), `${TOP_Y}`);
@@ -908,7 +909,7 @@
     const nPans = rimTops.length * pansPerRow;
     const storage = { bx, nBoxes, pan, nPans, pansPerRow, rimTops, panClash, anglePieces: 2 * nPans, angleLen: hangerLen };
 
-    model = { W, B, D, H, TOP_Y, X0, Z0, L, S, cols, posts, longRails, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, nTopBearers: topBearerXs.length, cutParts, sheetParts, topPart, hangerPart, storage, P };
+    model = { W, clearW, D, H, TOP_Y, X0, Z0, L, S, cols, posts, longRails, shelfTop, clear, benchRail, lowRail, boltCount, nBearers, nTopBearers: topBearerXs.length, cutParts, sheetParts, topPart, hangerPart, storage, P };
     renderBuyList(model);
     renderSpec(model);
     applyVis();
@@ -948,7 +949,6 @@
   document.getElementById('showDims').onchange = e => { vis.dims = e.target.checked; };
   document.getElementById('showPerson').onchange = e => { person.visible = e.target.checked; };
 
-  const inputs = { B: 'inB', D: 'inD', TOP_Y: 'inT' };
   let timer = null;
   // While typing, redraw only when every value is in range. On commit (Enter or leaving the field), clamp and write back.
   function readInputs(commit) {
@@ -988,9 +988,20 @@
     let s = null;
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { }
     if (!s || typeof s !== 'object') return;
+    let saved = s.params;
+    // Older settings stored the space between the posts. Preserve custom sizes and replace the old defaults.
+    if (!Number.isFinite(saved?.W) && Number.isFinite(saved?.B)) {
+      const postKey = s.sel?.postMat;
+      const post = Object.hasOwn(POSTS, postKey) ? POSTS[postKey] : POSTS.cypress;
+      saved = {
+        ...saved,
+        W: saved.B === 1880 ? params.W : saved.B + 2 * post.size,
+        TOP_Y: saved.TOP_Y === 1000 ? params.TOP_Y : saved.TOP_Y
+      };
+    }
     for (const k in inputs) {
-      const el = document.getElementById(inputs[k]), v = Math.round(Number(s.params && s.params[k]));
-      if (Number.isFinite(v)) params[k] = Math.min(+el.max, Math.max(+el.min, v));
+      const el = document.getElementById(inputs[k]), v = saved?.[k];
+      if (Number.isFinite(v)) params[k] = Math.min(+el.max, Math.max(+el.min, Math.round(v)));
     }
     for (const k in inputs) document.getElementById(inputs[k]).value = params[k];
     for (const id of selIds) {

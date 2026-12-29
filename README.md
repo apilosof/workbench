@@ -4,7 +4,7 @@ Open the [live planner](https://apilosof.github.io/workbench/) or open `index.ht
 
 | Unit | Default size (mm) | Design |
 | --- | --- | --- |
-| [Bench](workbench.html) | 2060 wide × 650 deep × 1000 high | Four corner posts finish at 966 under a 34 mm plywood top. Two 70 × 35 bottom rails each bear on a centre foot. The lower shelf holds four 60 L boxes. Ten 100 mm deep food pans hang in two rows, with 109 mm between the lower row and the boxes. |
+| [Bench](workbench.html) | 1800 wide × 650 deep × 935 high | Width is measured end to end, including the posts. Four corner posts finish at 901 under a 34 mm plywood top. Two 70 × 35 bottom rails each bear on a centre foot. The lower shelf holds three 60 L boxes. Eight 100 mm deep food pans hang in two rows, with 114 mm between the lower row and the boxes. |
 | [Side cupboard](cupboard.html) | 814 wide × 650 deep × 2400 high | Four separate posts, plywood sides and back, and a 600 mm clear front opening. The mower deck is 122 mm above the floor. The tall unit needs a wall restraint to prevent tipping. |
 | [Wall-mounted shelf unit](shelf-unit.html) | 1800 wide × 300 deep × 700 high | Two shelves on rear rails that bolt to the wall. The unit starts 1450 mm above the floor and puts no load on the bench. Check reach and headroom before choosing a height. |
 
@@ -17,7 +17,7 @@ Open the [live planner](https://apilosof.github.io/workbench/) or open `index.ht
 
 ## Code and checks
 
-- `workbench.html` contains the bench model, its controls, and the cut and joinery sheets. Its browser test hook is `window.__wb`; `setSize({ B, D, TOP_Y })` changes clear width, overall depth, and benchtop height.
+- `workbench.html` contains the bench model, its controls, and the cut and joinery sheets. Its browser test hook is `window.__wb`; `setSize({ W, D, TOP_Y })` changes overall width, overall depth, and benchtop height.
 - `storage-units.js` builds the cupboard and wall shelf. Each derives its 3D parts and cut list from the same dimensions.
 - `materials.js` holds the shared timber and plywood catalogue and stock-cut calculations. `three-orbit.js` is the bundled 3D library and camera controls.
 - After changing a model, check the 3D and exploded views, then verify the printed parts and dimensions at the defaults and at the input limits. For the bench also check pan depth and clearance warnings, the main post length after changing top material, and the front and back centre feet.

@@ -125,7 +125,7 @@
           shopRows.push([`Part ${g.tooLong.k} exceeds available stock`, '—', g.tooLong.len, 'Not priced']);
           continue;
         }
-        shopRows.push([`<a href="${stock.url(g.Lm, g.id)}">${stock.title}, ${g.Lm.toFixed(1)} m</a>`, g.qty, g.cuts, money(g.qty * g.price)]);
+        shopRows.push([`<a href="${stock.url(g.Lm, g.id)}">${stock.title}, ${g.Lm.toFixed(1)} m</a>${g.specialOrder ? ' <strong>(Special Order)</strong>' : ''}`, g.qty, g.cuts, money(g.qty * g.price)]);
         total += g.qty * g.price;
       }
     }
@@ -136,7 +136,7 @@
         s.strips.map(st => `Rip ${st.w} wide → ${st.cuts.join(' + ')}`).join(' · '), money(product.price)]);
       total += product.price;
     }
-    return `<p>Measurements are in mm. The stock plan allows ${KERF} mm for the saw blade. Check stock sizes and square ends before cutting.</p>` +
+    return `<p>Measurements are in mm. The stock plan allows ${KERF} mm for the saw blade. The list prefers regular timber lengths and marks any Special Order items it uses. Check local stock and square ends before cutting.</p>` +
       table(['Part', 'Description', 'Section', 'Qty', 'Cut size'], keyRows) +
       '<h3>Shopping and stock cuts</h3>' + table(['Material', 'Qty', 'Cut each into (part, length)', 'Estimate'], shopRows) +
       `<p><strong>Timber and plywood estimate: ${money(total)}</strong>. Excludes the items below. Prices from Bunnings, 27 Dec 2026.</p>` +

@@ -115,16 +115,16 @@
   <div class="inp" style="grid-template-columns: 52px 1fr;">
     <label for="postMat">Posts</label>
     <select id="postMat">
-      <option value="cypress" selected>Cypress (untreated, durable)</option>
-      <option value="woodhouse">Woodhouse primed laminated pine (88 mm)</option>
+      <option value="cypress">Cypress (untreated, durable)</option>
+      <option value="woodhouse" selected>Woodhouse primed laminated pine (88 mm)</option>
       <option value="h4">H4 treated pine</option>
-      <option value="merbau">Merbau glulam</option>
-      <option value="sgum">Spotted gum glulam</option>
+      <option value="merbau">Merbau glulam (Special Order)</option>
+      <option value="sgum">Spotted gum glulam (Special Order)</option>
     </select>
     <label for="topMat">Top</label>
     <select id="topMat">
-      <option value="ply" selected>2 × 17 mm plywood, glued</option>
-      <option value="acacia">Acacia panel 33 mm ($199)</option>
+      <option value="ply">2 × 17 mm plywood, glued</option>
+      <option value="acacia" selected>Acacia panel 33 mm ($199)</option>
       <option value="hevea">Kaboodle hevea 36 mm (600 deep)</option>
     </select>
     <label for="plyMat">Ply</label>
@@ -439,7 +439,7 @@
     const ply = PLYS[plyKey];
     let panel = null;
     if (topKey !== 'ply') {
-        const qty = Math.ceil(m.W / top.maxW);
+      const qty = Math.ceil(m.W / top.maxW);
       const warn = [];
       if (m.D > top.maxD) warn.push(`This top is only ${top.maxD} deep, but the bench is ${m.D}. Set the depth to ${top.maxD} or less, or choose another top.`);
       if (qty > 1) warn.push(`The bench is longer than one ${top.maxW} mm panel. Confirm the joint and bearer positions before cutting; the estimate counts ${qty} panels but does not lay out their seams.`);
@@ -479,7 +479,7 @@
     for (const g of plan.timber) {
       if (g.tooLong) { rows.push(`<tr class="warnrow"><td>${n++}</td><td colspan="5">Piece ${g.tooLong.k} (${g.tooLong.len} mm) is longer than any stock length. Join it over a post or special-order longer timber.</td></tr>`); continue; }
       const price = g.price;
-      rows.push(`<tr><td>${n++}</td><td><a href="${g.stock.url(g.Lm, g.id)}" target="_blank" rel="noopener">${g.stock.title} – ${g.Lm.toFixed(1)} m</a></td>` +
+      rows.push(`<tr><td>${n++}</td><td><a href="${g.stock.url(g.Lm, g.id)}" target="_blank" rel="noopener">${g.stock.title} – ${g.Lm.toFixed(1)} m</a>${g.specialOrder ? ' <strong>(Special Order)</strong>' : ''}</td>` +
         `<td class="n">${g.qty}</td><td>${g.cuts}</td><td class="n">${g.offcut}</td><td class="n">${money(g.qty * price)}</td></tr>`);
     }
     const sh = plan.sheet;
@@ -534,7 +534,7 @@
     if (topKey !== 'ply') notes.push(`${TOPS[topKey].label}: this is made for indoor kitchens. Before fitting it, seal every face, including the underside, edges and end grain, so it takes up moisture evenly. Solid timber grows and shrinks across its width, so screw it down through oversized holes, or with tabletop fasteners, rather than gluing it.`);
 
     document.getElementById('buyBody').innerHTML =
-      `<p class="muted">Bench ${m.W} wide (${m.clearW} clear between posts) × ${m.D} deep × ${m.TOP_Y} high. Main posts finish at ${m.H}, under the ${TOPS[topKey].thick} mm benchtop. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}. Lengths in mm. Allow ${KERF} mm for the saw blade. Check actual stock lengths and ends before cutting. Prices are from bunnings.com.au on 27 Dec 2026 and vary by store.</p>` +
+      `<p class="muted">Bench ${m.W} wide (${m.clearW} clear between posts) × ${m.D} deep × ${m.TOP_Y} high. Main posts finish at ${m.H}, under the ${TOPS[topKey].thick} mm benchtop. Posts: ${POSTS[postKey].label}. Benchtop: ${TOPS[topKey].label}. Lengths in mm. Allow ${KERF} mm for the saw blade. The list prefers regular timber lengths and marks any Special Order items it uses. Check local stock and prices before buying.</p>` +
       `<table class="buy"><thead><tr><th>#</th><th>Buy at Bunnings</th><th class="n">Qty</th><th>Cut each into (part, length)</th><th class="n">Offcut</th><th class="n">≈ Cost</th></tr></thead><tbody>${rows.join('')}</tbody>` +
       `<tfoot><tr><td></td><td colspan="4">Total (timber ${money(plan.timberTotal)}, plywood ${money(plan.plyTotal)}` + (plan.panel ? `, benchtop ${money(plan.topTotal)}` : '') + `, hardware ${money(plan.hwTotal)}` + (plan.store.length ? `, storage ${money(plan.storeTotal)} excluding pans` : '') + `)</td><td class="n"><b>${money(plan.total)}</b></td></tr></tfoot></table>` +
       notes.map(t => `<p class="muted">${t}</p>`).join('') +
@@ -972,7 +972,8 @@
   }
 
   // ---- Remember settings in this browser (sizes, choices and show/hide ticks) ----
-  const STORE_KEY = 'workbench.bench.v1';
+  const STORE_KEY = 'workbench.bench.v2';
+  const PREVIOUS_STORE_KEY = 'workbench.bench.v1';
   const selIds = ['boxMat', 'panMat', 'postMat', 'topMat', 'plyMat'];
   const chkIds = [...document.querySelectorAll('#panel input[type=checkbox]')].map(e => e.id);
   function saveSettings() {
@@ -986,7 +987,12 @@
   }
   function loadSettings() {
     let s = null;
-    try { s = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { }
+    let previous = false;
+    try {
+      const current = localStorage.getItem(STORE_KEY);
+      previous = current === null;
+      s = JSON.parse(previous ? localStorage.getItem(PREVIOUS_STORE_KEY) : current);
+    } catch (e) { }
     if (!s || typeof s !== 'object') return;
     let saved = s.params;
     // Older settings stored the space between the posts. Preserve custom sizes and replace the old defaults.
@@ -1004,7 +1010,9 @@
       if (Number.isFinite(v)) params[k] = Math.min(+el.max, Math.max(+el.min, Math.round(v)));
     }
     for (const k in inputs) document.getElementById(inputs[k]).value = params[k];
+    const oldPreset = previous && s.sel?.postMat === 'cypress' && s.sel?.topMat === 'ply';
     for (const id of selIds) {
+      if (oldPreset && (id === 'postMat' || id === 'topMat')) continue;
       const el = document.getElementById(id), v = s.sel && s.sel[id];
       if ([...el.options].some(o => o.value === v)) el.value = v;
     }
@@ -1015,7 +1023,10 @@
   }
   document.getElementById('panel').addEventListener('change', saveSettings);
   document.getElementById('resetAll').onclick = () => {
-    try { localStorage.removeItem(STORE_KEY); } catch (e) { }
+    try {
+      localStorage.removeItem(STORE_KEY);
+      localStorage.removeItem(PREVIOUS_STORE_KEY);
+    } catch (e) { }
     location.reload();
   };
 

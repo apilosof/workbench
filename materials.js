@@ -1,6 +1,14 @@
 const BUN = 'https://www.bunnings.com.au/';
 const dash = L => L.toFixed(1).replace('.', '-');
 const KERF = 4;
+// Bunnings product codes marked Special Order, checked 29 Dec 2026.
+const SPECIAL_ORDER_SKUS = new Set([
+  '8032627', '8032628',                        // cypress: 1.8 m, 2.1 m
+  '8422861', '8422862', '8422863',             // H4 pine: 4.8 m, 5.4 m, 6.0 m
+  '0052828', '0052830', '0052831',             // Woodhouse: 4.8 m, 5.4 m, 6.0 m
+  '0047228', '0047229',                        // merbau
+  '0064521', '0064525', '0064526'              // spotted gum
+]);
 const STOCK = {
   '70x35':  { title: '70 × 35 mm MGP10 untreated pine', perM: 3.79,
     items: [[2.4, 8030010], [2.7, 8030011], [3.0, 8030012], [3.6, 8030014], [4.2, 8030016], [4.8, 8030018], [5.4, 8030020], [6.0, 8030022]],
@@ -19,15 +27,15 @@ const STOCK = {
     url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-post-f7-h4-treated-pine-premium-kd${L === 2.4 ? '-2-4m' : ''}_p${id}` },
   // Pre-glued laminated (finger-jointed) radiata pine, H3 LOSP treated and primed.
   'woodhouse': { title: 'Woodhouse Weatherproof 88 × 88 mm H3 LOSP treated & primed laminated FJ pine post', perM: 26.89,
-    items: [[2.4, '0051123', 64.54], [2.7, '0051125'], [3.0, '0051126'], [3.6, '0052827'], [4.8, '0052828'], [5.4, '0052830'], [6.0, '0052831']],
+    items: [[2.4, '0051123', 64.54], [2.7, '0051125', 73.09], [3.0, '0051126', 80.70], [3.6, '0052827', 100.69], [4.8, '0052828'], [5.4, '0052830', 146.29], [6.0, '0052831', 163.39]],
     url: (L, id) => L <= 3.0
       ? `${BUN}88-x-88mm-${dash(L)}m-h3-losp-treated-primed-laminated-fj-pine-post_p${id}`
       : `${BUN}88-x-88mm-${dash(L)}m-post-h3-treated-pine-laminated-lsop-fj_p${id}` },
   // Pre-glued laminated (glulam) hardwood posts: special order, priced per length.
-  'merbau': { title: '90 × 90 mm GL17 merbau laminated post, dressed (special order)', perM: 46.48,
+  'merbau': { title: '90 × 90 mm GL17 merbau laminated post, dressed', perM: 46.48,
     items: [[4.8, '0047228'], [5.4, '0047229', 251]],
     url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-post-gl17-merbau-laminated-dar_p${id}` },
-  'sgum': { title: '90 × 90 mm GL18 spotted gum laminated post (special order)', perM: 100,
+  'sgum': { title: '90 × 90 mm GL18 spotted gum laminated post', perM: 100,
     items: [[2.7, '0064521', 177], [4.8, '0064525', 483], [5.4, '0064526', 541]],
     url: (L, id) => `${BUN}90-x-90mm-${dash(L)}m-gl18-spotted-gum-fj-select-grade-laminated-post_p${id}` }
 };
@@ -41,16 +49,35 @@ const PLYS = {
 };
 const money = v => '$' + v.toFixed(2);
 
-// Cut pieces from stock lengths. Each new board uses the length with the lowest price per mm
-// of timber actually used when filled largest-piece-first; near-ties go to the shorter board.
 function packBoards(pieces, stock) {
+  const mixed = packFromLengths(pieces, stock, stock.items);
+  if (!mixed.length || mixed.some(board => board.tooLong || board.specialOrder)) return mixed;
+
+  // A board that looks cheaper per metre used can leave a single cut needing another board.
+  const cost = boards => boards.reduce((total, board) => total + Math.round(100 * itemPrice(stock, board.Lm)), 0);
+  const longest = Math.max(...pieces.map(p => p.len));
+  let best = mixed, bestCost = cost(mixed);
+  for (const item of stock.items) {
+    const [Lm, id] = item;
+    if (SPECIAL_ORDER_SKUS.has(String(id)) || Math.round(Lm * 1000) < longest) continue;
+    const boards = packFromLengths(pieces, stock, [item]);
+    const total = cost(boards);
+    if (total < bestCost) { best = boards; bestCost = total; }
+  }
+  return best;
+}
+
+// Prefer regular lengths, then the lowest price per mm used when filled largest-piece-first.
+function packFromLengths(pieces, stock, items) {
   let rem = pieces.slice().sort((a, b) => b.len - a.len);
   const boards = [];
   while (rem.length) {
     let best = null;
-    for (const [Lm, id] of stock.items) {
+    for (const [Lm, id] of items) {
       const L = Math.round(Lm * 1000);
       if (L < rem[0].len) continue;
+      const specialOrder = SPECIAL_ORDER_SKUS.has(String(id));
+      if (specialOrder && best && !best.specialOrder) continue;
       // Every piece is followed by a saw cut, unless it runs exactly to the end of the board.
       // `used` therefore includes the kerf that separates the last piece from the offcut.
       let used = 0; const take = [], left = [];
@@ -58,7 +85,9 @@ function packBoards(pieces, stock) {
         if (used + p.len <= L) { used = Math.min(L, used + p.len + KERF); take.push(p); } else left.push(p);
       }
       const score = itemPrice(stock, Lm) / used;
-      if (!best || score < best.score * 0.99) best = { Lm, id, L, take, left, used, score };
+      if (!best || (best.specialOrder && !specialOrder) || score < best.score * 0.99) {
+        best = { Lm, id, L, take, left, used, score, specialOrder };
+      }
     }
     if (!best) { boards.push({ tooLong: rem[0] }); rem = rem.slice(1); continue; }
     boards.push(best);
@@ -74,7 +103,7 @@ function groupBoards(boards, stock) {
     b.take.forEach(p => { const k = `${p.k} ${p.len}`; counts[k] = (counts[k] || 0) + 1; });
     const cuts = Object.entries(counts).map(([k, n]) => n > 1 ? `${k} ×${n}` : k).join(' · ');
     const key = b.L + '|' + cuts;
-    const g = groups.get(key) || { stock, Lm: b.Lm, id: b.id, price: itemPrice(stock, b.Lm), cuts, offcut: b.L - b.used, qty: 0 };
+    const g = groups.get(key) || { stock, Lm: b.Lm, id: b.id, price: itemPrice(stock, b.Lm), specialOrder: b.specialOrder, cuts, offcut: b.L - b.used, qty: 0 };
     g.qty++;
     groups.set(key, g);
   }

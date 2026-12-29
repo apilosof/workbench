@@ -1,0 +1,35 @@
+:root { color-scheme: dark; background: #1e2227; color: #e6e6e6; font: 14px/1.45 system-ui, sans-serif; }
+body { margin: 0; }
+a { color: #79c0ff; }
+h1 { font-size: 1.35rem; margin: .4em 0; }
+h2 { font-size: 1rem; }
+p { margin: .65em 0; }
+button, input, select { font: inherit; }
+button, input[type=number], select { background: #2d333b; border: 1px solid #444c56; border-radius: 4px; color: inherit; padding: 3px 6px; }
+button { cursor: pointer; }
+button:hover, nav a:hover { background: #3a414a; }
+#view { position: fixed; inset: 0 0 0 min(285px, 44vw); }
+#view canvas { display: block; }
+#panel, #sheet { position: fixed; box-sizing: border-box; top: 10px; bottom: 10px; overflow: auto; background: #14171b; border: 1px solid #3a3f46; border-radius: 8px; padding: 12px; }
+#panel { left: 10px; width: min(265px, calc(44vw - 12px)); }
+#sheet { right: 10px; width: min(850px, calc(100% - 20px)); }
+#sheet header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.inputs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 106px); gap: 5px; align-items: center; }
+.inputs input, .inputs select { min-width: 0; width: 100%; box-sizing: border-box; }
+.buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+#explode { display: block; width: 100%; margin: 6px 0; }
+.muted { color: #aeb8c4; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #444c56; padding: 5px; text-align: left; vertical-align: top; }
+.part-tip { position: fixed; pointer-events: none; background: #14171b; border: 1px solid #687583; border-radius: 4px; padding: 4px 7px; }
+.home main { max-width: 46rem; margin: 8vh auto; padding: 1rem; }
+.home h1 { font-size: 2rem; }
+.home nav { display: grid; gap: .75rem; margin-top: 1.5rem; }
+.home nav a { display: grid; gap: .25rem; background: #252b33; border: 1px solid #444c56; border-radius: 8px; padding: 1rem; text-decoration: none; }
+.home nav span { color: #e6e6e6; }
+@media print {
+  :root { color-scheme: light; background: white; color: black; }
+  a, .muted { color: inherit; }
+  #panel, #view, .part-tip, #sheet .buttons { display: none !important; }
+  #sheet { position: static; width: auto; background: none; padding: 0; border: 0; overflow: visible; }
+}

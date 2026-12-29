@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wall-mounted shelf unit – Workbench</title>
+  <link rel="stylesheet" href="units.css">
+  <script defer src="three-orbit.js"></script>
+  <script defer src="materials.js"></script>
+  <script defer src="storage-units.js"></script>
+</head>
+<body data-unit="shelf">
+  <div id="view" aria-label="3D wall-mounted shelf unit model"></div>
+  <aside id="panel">
+    <a href="index.html">All three units</a>
+    <h1>Wall-mounted shelf unit</h1>
+    <p>Two shelves attach to a suitable wall through the rear rails. No part sits on the bench.</p>
+    <h2>Size (mm)</h2>
+    <div class="inputs">
+      <label for="width">Overall width</label><input id="width" type="number" min="600" max="2200" step="1" value="1800">
+      <label for="depth">Overall depth</label><input id="depth" type="number" min="200" max="400" step="1" value="300">
+      <label for="height">Overall height</label><input id="height" type="number" min="400" max="900" step="1" value="700">
+      <label for="mount">Bottom above floor</label><input id="mount" type="number" min="1100" max="2000" step="1" value="1450">
+      <label for="ply">Plywood</label><select id="ply"><option value="cd">Structural CD</option><option value="f14">F14 formwork</option></select>
+    </div>
+    <p id="summary" aria-live="polite"></p>
+    <label><input id="showWall" type="checkbox" checked> Show reference wall</label>
+    <h2>View</h2>
+    <div class="buttons"><button data-view="iso">3D</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div>
+    <label for="explode">Exploded view</label>
+    <input id="explode" type="range" min="0" max="1" step=".01" value="0">
+    <p class="muted">Drag to rotate, right-drag to move, scroll to zoom. Hover a part for its size.</p>
+    <h2>Build sheets</h2>
+    <div class="buttons"><button data-sheet="cut">Buy &amp; cut list</button><button data-sheet="assembly">Assembly &amp; mounting</button><button id="reset">Reset to defaults</button></div>
+    <p id="viewStatus" role="status"></p>
+  </aside>
+  <section id="sheet" aria-labelledby="sheetTitle" hidden>
+    <header><h2 id="sheetTitle"></h2><div class="buttons"><button id="print">Print</button><button id="close">Close</button></div></header>
+    <div id="sheetBody"></div>
+  </section>
+</body>
+</html>

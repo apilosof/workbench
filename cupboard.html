@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Side cupboard – Workbench</title>
+  <link rel="stylesheet" href="units.css">
+  <script defer src="three-orbit.js"></script>
+  <script defer src="materials.js"></script>
+  <script defer src="storage-units.js"></script>
+</head>
+<body data-unit="cupboard">
+  <div id="view" aria-label="3D side cupboard model"></div>
+  <aside id="panel">
+    <a href="index.html">All three units</a>
+    <h1>Side cupboard</h1>
+    <p>Independent floor-standing frame. The front is open for a mower and long-handled tools.</p>
+    <h2>Size (mm)</h2>
+    <div class="inputs">
+      <label for="width">Width between posts</label><input id="width" type="number" min="400" max="950" step="1" value="600">
+      <label for="depth">Overall depth</label><input id="depth" type="number" min="450" max="900" step="1" value="650">
+      <label for="height">Overall height</label><input id="height" type="number" min="1600" max="2400" step="1" value="2400">
+      <label for="ply">Plywood</label><select id="ply"><option value="cd">Structural CD</option><option value="f14">F14 formwork</option></select>
+    </div>
+    <p id="summary" aria-live="polite"></p>
+    <label><input id="showCladding" type="checkbox" checked> Show side and back panels</label>
+    <h2>View</h2>
+    <div class="buttons"><button data-view="iso">3D</button><button data-view="front">Front</button><button data-view="side">Side</button><button data-view="top">Top</button></div>
+    <label for="explode">Exploded view</label>
+    <input id="explode" type="range" min="0" max="1" step=".01" value="0">
+    <p class="muted">Drag to rotate, right-drag to move, scroll to zoom. Hover a part for its size.</p>
+    <h2>Build sheets</h2>
+    <div class="buttons"><button data-sheet="cut">Buy &amp; cut list</button><button data-sheet="assembly">Assembly &amp; fixings</button><button id="reset">Reset to defaults</button></div>
+    <p id="viewStatus" role="status"></p>
+  </aside>
+  <section id="sheet" aria-labelledby="sheetTitle" hidden>
+    <header><h2 id="sheetTitle"></h2><div class="buttons"><button id="print">Print</button><button id="close">Close</button></div></header>
+    <div id="sheetBody"></div>
+  </section>
+</body>
+</html>
